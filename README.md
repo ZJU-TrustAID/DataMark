@@ -55,4 +55,4 @@ print(result.summary())
 
 ## 模型与数据
 
-模型可填写本地权重目录或 Hugging Face 仓库 ID。DataMark 优先查找完整本地副本，缺失时下载到共享模型目录的 `<org>/<name>/`。用 `TRUSTLLM_MODELS_ROOT` 和 `TRUSTLLM_DATASETS_ROOT` 指向现有资源。将 JSONL 文件放入共享数据目录的 `datamark/` 子目录，即可从网页选择。每行包含唯一的 `doc_id` 和一段 `text`。[数据格式](DATASET_FORMAT.md) · [部署与更新](README_DEPLOY.md) · [第三方来源](NOTICE)
+模型可填写本地权重目录或 Hugging Face 仓库 ID。DataMark 优先查找完整本地副本，缺失时下载到共享模型目录的 `<org>/<name>/`。用 `TRUSTLLM_MODELS_ROOT` 和 `TRUSTLLM_DATASETS_ROOT` 指向现有资源。将 JSONL 文件放入共享数据目录的 `datamark/` 子目录，即可从网页选择。每行包含唯一的 `doc_id` 和一段 `text`。[数据格式](DATASET_FORMAT.md) · [安装脚本](setup.sh) · [第三方来源](NOTICE)

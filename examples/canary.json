@@ -1,0 +1,57 @@
+{
+  "method": "canary_memory",
+  "seed": 42,
+  "fraction": 0.5,
+  "dataset": {
+    "path": "../toolkit/data/fugu_corpus.jsonl"
+  },
+  "key": {
+    "path": "../toolkit/work/fugu.key",
+    "create_if_missing": true
+  },
+  "model": {
+    "kind": "hf",
+    "name": "Qwen/Qwen2.5-0.5B-Instruct",
+    "device": "auto",
+    "dtype": "bfloat16",
+    "hf_home": "../toolkit/work/hf_cache",
+    "local_files_only": false,
+    "use_chat_template": false,
+    "chat_enable_thinking": false,
+    "attn_implementation": "sdpa",
+    "finetune": "lora",
+    "lora_r": 32,
+    "lora_alpha": 64,
+    "lora_dropout": 0.05,
+    "lora_targets": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj",
+      "gate_proj",
+      "up_proj",
+      "down_proj",
+      "in_proj_qkv",
+      "out_proj"
+    ],
+    "gradient_checkpointing": false,
+    "optimizer": "adamw"
+  },
+  "train": {
+    "epochs": 3,
+    "lr": 0.0001,
+    "batch_size": 2,
+    "max_length": 2048,
+    "grad_accum": 2,
+    "weight_decay": 0.01
+  },
+  "audit": {
+    "fpr": 0.01
+  },
+  "methods": {
+    "canary_memory": {
+      "trap_tokens": 16,
+      "repeats": 2
+    }
+  }
+}

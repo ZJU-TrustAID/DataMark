@@ -1,0 +1,17 @@
+DataMark — third-party notices
+
+Maryland watermark scoring
+toolkit/datamark/real/maryland.py adapts the rolling hash and token permutation from facebookresearch/radioactive-watermark, revision 19c6dc90e7a0dddb1a241b73e7fae708b68f024e. DataMark adds a Hugging Face logits processor and tail-probability calculations.
+Copyright (c) Meta Platforms, Inc. and affiliates. Licensed under CC BY-NC 4.0. The license text is in toolkit/datamark/real/LICENSE.radioactive.
+https://github.com/facebookresearch/radioactive-watermark
+
+Literary datasets
+The paragraph datasets in toolkit/data/datasets/ are based on these Project Gutenberg editions. Each dataset.json records its edition, download source and text checksum.
+Romance of the Three Kingdoms — https://www.gutenberg.org/ebooks/23950
+Journey to the West — https://www.gutenberg.org/ebooks/23962
+Pride and Prejudice — https://www.gutenberg.org/ebooks/1342
+Project Gutenberg license and terms of use — https://www.gutenberg.org/policy/license.html
+
+Fictitious knowledge materials
+The entity categories in toolkit/data/fictitious_knowledge/ follow the attribute frames in Cui et al., “Robust Data Watermarking in Language Models by Injecting Fictitious Knowledge.” The bundled synthetic entities and passages are documented in source.json.
+https://aclanthology.org/2025.findings-acl.736/

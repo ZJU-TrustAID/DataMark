@@ -1,0 +1,22 @@
+# Per-host runtime selection; never include in a portable distribution ZIP.
+/runtime.local.json*
+
+# User corpora and experiment input snapshots are local runtime data.
+/toolkit/work/
+/work/
+/datasets/
+/runs/
+/models/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.DS_Store
+
+# The Python model backend package contains source files.
+!/toolkit/datamark/models/
+/toolkit/datamark/models/*
+!/toolkit/datamark/models/*.py

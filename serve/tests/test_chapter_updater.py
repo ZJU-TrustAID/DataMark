@@ -22,7 +22,7 @@ def git(root, *args):
 
 
 def invoke(root, remote=None):
-    env = dict(os.environ, TRUSTLLM_UPDATE_BRANCH="main", TRUSTLLM_UPDATE_REPORT_URL="")
+    env = dict(os.environ, PYTHONPATH=str(root.parent), TRUSTLLM_UPDATE_BRANCH="main", TRUSTLLM_UPDATE_REPORT_URL="")
     if remote is None:
         env.pop("TRUSTLLM_UPDATE_REMOTE", None)
     else:
@@ -35,6 +35,7 @@ def invoke(root, remote=None):
 
 
 def test_chapter_update_fast_forwards_only_its_checkout(tmp_path):
+    (tmp_path / "pip.py").write_text("pass")
     origin = tmp_path / "origin.git"
     git(tmp_path, "init", "--bare", "--initial-branch=main", origin)
     publisher = tmp_path / "publisher"

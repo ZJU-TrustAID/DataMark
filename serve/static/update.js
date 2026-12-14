@@ -1,24 +1,13 @@
-/* DataMark chapter update and version display. */
+/* Version checks and release notes use the local Python backend. */
 "use strict";
 
 (function () {
   // 组件键、更新日志路径和本地版本接口。
   const COMPONENT = "datamark";
-  const CHANGELOG_PATH = "CHANGELOG.md";
   const VERSION_API = "api/health";
   const VERSION_KEY = "version";
 
   const REPO = "ZJU-TrustAID/DataMark";
-  const UPDATE_SITE = "https://trustllm.trustaid.net";
-  const VERSION_SOURCES = () => [
-    `${UPDATE_SITE}/api/toolkit/versions/?c=${COMPONENT}&i=${encodeURIComponent(installId())}` +
-      (localVersion ? `&v=${encodeURIComponent(localVersion)}` : ""),
-  ];
-  const TIMEOUT_MS = 5000;
-  const GITHUB_SOURCES = (path) => [
-    `https://raw.githubusercontent.com/${REPO}/main/${path}`,
-    `https://cdn.jsdelivr.net/gh/${REPO}@main/${path}`,
-  ];
   let localVersion = "";
   let startedAt = null;
   let latest = null;
@@ -57,11 +46,6 @@
   }
   const request = (url, options) => (typeof apiFetch === "function" ? apiFetch(url, options) : fetch(url, options));
 
-  /* 有语言运行库时优先读取本地化日志；独立实验台默认中文。 */
-  function changelogPaths() {
-    const localized = typeof localizedFile === "function" ? localizedFile(CHANGELOG_PATH) : CHANGELOG_PATH;
-    return localized === CHANGELOG_PATH ? [CHANGELOG_PATH] : [localized, CHANGELOG_PATH];
-  }
 
   // 匿名安装 ID：cookie 在同一主机的不同端口间共享，localStorage 仅作回退；
   // 只用于官网去重计数，不包含设备信息。清除 cookie 会生成新 ID。
@@ -99,33 +83,53 @@
     return true;
   }
 
-  async function fetchWithTimeout(url, timeoutMs) {
-    const response = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(timeoutMs) });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response;
+  const updateEnglish = () => document.documentElement.lang.startsWith("en");
+  let checkError = "";
+
+  async function updateMetadata(path, params) {
+    const response = await fetch("api/" + path + "?" + new URLSearchParams(params), {
+      cache: "no-store", signal: AbortSignal.timeout(20000),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "SITE_ERROR");
+    return data;
   }
 
   async function fetchLatestVersion() {
     const forced = localStorage.getItem("update.test.remote");
     if (forced) return forced;
-    for (const url of VERSION_SOURCES()) {
-      try {
-        const data = await (await fetchWithTimeout(url, TIMEOUT_MS)).json();
-        if (data && typeof data[COMPONENT] === "string" && data[COMPONENT]) return data[COMPONENT];
-      } catch (err) { /* 尝试下一个镜像 */ }
+    try {
+      const data = await updateMetadata("check-update", { i: installId(), v: localVersion });
+      if (!data[COMPONENT]) throw new Error("MISSING_VERSION");
+      return data[COMPONENT];
+    } catch (err) {
+      const messages = {
+        SITE_TIMEOUT: ["连接官网超时，请检查服务器代理", "Website timed out. Check the server proxy."],
+        SITE_UNREACHABLE: ["服务器无法连接官网", "The server cannot reach the website."],
+        SITE_ERROR: ["官网版本服务暂时不可用", "Version service unavailable."],
+        MISSING_VERSION: ["未获取到此组件的版本", "Component version unavailable."],
+      };
+      checkError = (messages[err.message] || ["无法连接工具包后端", "Cannot reach the toolkit server."])[updateEnglish() ? 1 : 0];
+      return null;
     }
-    return null;
   }
 
-  async function fetchChangelog() {
-    for (const path of changelogPaths()) {
-      for (const url of GITHUB_SOURCES(path)) {
-        try {
-          return await (await fetchWithTimeout(url, TIMEOUT_MS * 2)).text();
-        } catch (err) { /* 尝试下一个镜像 */ }
-      }
+  async function loadReleaseNotes(box, from, to) {
+    const en = updateEnglish();
+    box.textContent = en ? "Loading…" : "正在加载更新日志…";
+    try {
+      const data = await updateMetadata("changelog", { from, to, lang: en ? "en" : "zh" });
+      box.classList.remove("tupd-muted");
+      box.innerHTML = mdToHtmlLight(data.changelog);
+    } catch {
+      box.textContent = en ? "Release notes unavailable. " : "更新日志暂时无法加载。";
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "tupd-btn";
+      retry.textContent = en ? "Retry" : "重新加载";
+      retry.onclick = () => loadReleaseNotes(box, from, to);
+      box.append(retry);
     }
-    throw new Error("unreachable");
   }
 
   async function oneClickUpdate(node) {
@@ -205,7 +209,7 @@
     const found = await checkUpdate();
     if (found && hasUpdate()) openModal();
     else if (found) toast(tr("update.latest"));
-    else toast(tr("update.check_failed"));
+    else toast(checkError);
   }
 
   /* 极简安全渲染：先整体转义，再仅识别标题 / 列表 / 加粗 / 行内代码 / 链接。 */
@@ -307,12 +311,7 @@
     mask.append(modal);
     document.body.append(mask);
 
-    fetchChangelog().then((text) => {
-      log.className = "tupd-log";
-      log.innerHTML = mdToHtmlLight(text);
-    }).catch(() => {
-      log.textContent = tr("update.modal.load_failed");
-    });
+    loadReleaseNotes(log, localVersion, latest);
   }
 
   async function init() {

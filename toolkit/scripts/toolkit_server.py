@@ -39,6 +39,7 @@ from update_server import VERSION as COMPONENT_VERSION, error_status, loopback_o
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from datamark import release_metadata
 from datamark.real.experiment import load_real_config
 from datamark.model_paths import normalize_model_name, repo_parts, use_default_hf_endpoint
 
@@ -573,6 +574,8 @@ class Handler(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
 
     def do_GET(self):  # noqa: N802
+        if release_metadata.handle_metadata(self):
+            return
         if self.path in ("/api/model/status", "/api/real/status", "/api/health"):
             self._json(200, model_status())
             return
@@ -637,7 +640,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def _update(self) -> None:
-        if self.headers.get("X-TrustLLM-Update") != "1" or not loopback_origin_ok(self.headers.get("Origin", "")):
+        if self.headers.get("X-TrustLLM-Update") != "1" or not (loopback_origin_ok(self.headers.get("Origin", "")) or release_metadata.trusted_origin(self.headers.get("Origin"))):
             self._json(403, {"error": "不接受跨站更新请求"})
             return
         try:

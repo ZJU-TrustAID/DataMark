@@ -125,12 +125,14 @@ if [[ -d "${ENV_PREFIX}/conda-meta" ]]; then
   echo ">>> 环境已存在，跳过创建；按依赖清单补装，不主动升级已满足的依赖"
 else
   echo ">>> 创建环境（Python ${PYTHON_VERSION} + pip）"
+  echo "[hub-stage] 3"
   "${CONDA_BIN}" create --prefix "${ENV_PREFIX}" "python=${PYTHON_VERSION}" pip -y
 fi
 
 # Resolve once, then use an explicit prefix for every command: a second conda
 # installation with the same environment name cannot change the destination.
 CONDA_RUN=("${CONDA_BIN}" run --no-capture-output -p "${ENV_PREFIX}")
+echo "[hub-stage] 4"
 if [[ -n "${HUB_TORCH_REQUIREMENTS_FILE:-}" ]]; then
   echo ">>> 安装显式指定的 torch 依赖清单"
   "${CONDA_RUN[@]}" python -I -m pip install --disable-pip-version-check --no-input -r "${HUB_TORCH_REQUIREMENTS_FILE}"
@@ -152,6 +154,7 @@ CHECK_ARGS=()
 if [[ "${HUB_CHECK_CUDA:-0}" == 1 ]]; then
   CHECK_ARGS+=(--check-cuda)
 fi
+echo "[hub-stage] 5"
 echo ">>> 自检：核心依赖、DataMark 与 pip check"
 "${CONDA_RUN[@]}" python -I "${TOOLKIT_DIR}/scripts/check_environment.py" "${CHECK_ARGS[@]}"
 echo ">>> 完成：${ENV_NAME} 已就绪；模型由运行时的 Hub 配置指定，安装阶段不下载模型。"

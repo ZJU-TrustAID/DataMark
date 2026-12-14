@@ -1,5 +1,9 @@
 # Changelog
 
+## [1.0.1] - 2026-12-14
+
+- Report environment creation, package installation and validation to the Hub progress panel.
+
 ## 1.0.0
 
 - The bilingual workbench, `datamark run` and Python’s `run_experiment()` share the embedding, training and detection pipeline.

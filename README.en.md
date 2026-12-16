@@ -92,6 +92,8 @@ python web_demo/server.py --port 8765
 
 ## Troubleshooting
 
+If Hub cannot find `bash` on Windows, follow the standalone installation steps inside the Hub root directory. In the DataMark directory, activate `datamark` and run `python web_demo/server.py --port 8785`. Then click **Start** in Hub to connect to the running workbench. Use the chapter port configured in Hub if you changed it.
+
 Open the latest logs in Hub or read `workspace/frontend_servers/datamark.log`. You can give Codex the install command and error message to diagnose dependency issues. In a standalone installation, run `python toolkit/scripts/check_environment.py` in the `datamark` environment. To reduce peak memory without changing the effective batch size, lower `batch_size` from 2 to 1 and raise `grad_accum` from 2 to 4.
 
 [Datasets](toolkit/data/README.md) · [Third-party sources](NOTICE)

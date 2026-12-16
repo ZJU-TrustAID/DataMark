@@ -92,6 +92,8 @@ python web_demo/server.py --port 8765
 
 ## 安装问题
 
+Windows 上若 Hub 在创建环境时提示找不到 `bash`，可按上面的命令行步骤在 Hub 根目录下安装 DataMark。在 `datamark` 环境中进入 DataMark 目录，运行 `python web_demo/server.py --port 8785`，再回到 Hub 点击“启动”。Hub 会连接已运行的实验台。若配置了自定义端口，请使用该端口。
+
 在 Hub 中展开“查看最近日志”或打开 `workspace/frontend_servers/datamark.log`。可将安装命令和报错交给 Codex 排查。独立安装时，在 `datamark` 环境运行 `python toolkit/scripts/check_environment.py` 检查依赖。显存不足时，可将 `batch_size` 从 2 降为 1，并将 `grad_accum` 从 2 调为 4，保持每次更新的样本数不变。
 
 [实验数据](toolkit/data/README.md) · [第三方来源](NOTICE)

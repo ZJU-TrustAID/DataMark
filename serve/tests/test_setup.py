@@ -1,4 +1,4 @@
-"""Exercise the real Linux installer with a fake conda/pip boundary.
+"""Exercise the real Bash installer with a fake conda/pip boundary.
 
 These tests create only temporary prefixes and never install packages. The Hub
 integration cases use its real manifest loader and provisioning function when
@@ -20,7 +20,7 @@ import yaml
 CHAPTER = Path(__file__).resolve().parents[2]
 BASH = shutil.which("bash")
 pytestmark = pytest.mark.skipif(os.name != "posix" or BASH is None,
-                                reason="The chapter installer targets Linux/bash")
+                                reason="The chapter installer uses Bash and POSIX conda paths")
 
 FAKE_CONDA = r'''#!__PYTHON__
 import json
@@ -134,7 +134,8 @@ class FakeConda:
     def environment(self):
         env = dict(os.environ)
         for key in ("HUB_CONDA_BIN", "HUB_CONDA_ENV", "HUB_TORCH_REQUIREMENTS_FILE",
-                    "HUB_REQUIREMENTS_FILE", "HUB_CHECK_CUDA"):
+                    "HUB_REQUIREMENTS_FILE", "HUB_TORCH_VERSION", "HUB_TORCH_INDEX_URL",
+                    "HUB_TORCH_EXTRA_INDEX_URL", "HUB_CHECK_CUDA"):
             env.pop(key, None)
         env.update({"HUB_CONDA_BIN": str(self.conda), "HUB_CONDA_ENV": self.name,
                     "HUB_PYTHON_VERSION": "3.11",
@@ -279,9 +280,9 @@ def test_version_matches_hub_and_update_feed():
     assert manifest["version"] == versions["datamark"] == __version__
 
 
-def test_dependency_files_include_full_training_and_hub_requirements():
+def test_base_dependency_file_supports_non_cuda_devices():
     text = (CHAPTER / "toolkit/requirements-deploy.txt").read_text(encoding="utf-8").lower()
-    assert "bitsandbytes" in text
+    assert not any(line.startswith("bitsandbytes") for line in text.splitlines())
     assert "pyyaml" in text
     assert "transformers" in text and "peft" in text
 

@@ -20,3 +20,6 @@ dist/
 !/toolkit/datamark/models/
 /toolkit/datamark/models/*
 !/toolkit/datamark/models/*.py
+
+# Locally prepared Project Gutenberg texts.
+/toolkit/data/datasets/

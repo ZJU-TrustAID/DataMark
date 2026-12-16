@@ -231,7 +231,7 @@ function renderRuntime() {
     textField('e-hfhome', 'HF_HOME', rt.hf_home, liveText('缓存目录', 'Cache directory')) +
     checkField('e-chat', liveText('使用 chat 模板', 'Use chat template'), model.use_chat_template);
   $id('env-model-fields').innerHTML =
-    selectField('e-device', liveText('设备', 'Device'), model.device || 'auto', [['auto', liveText('自动选择最空闲 GPU', 'Auto GPU (most free memory)')], ...Array.from({ length: 8 }, (_, i) => ['cuda:' + i, 'GPU ' + i]), ['cpu', 'CPU']]) +
+    selectField('e-device', liveText('设备', 'Device'), model.device || 'auto', [['auto', 'auto'], ['cpu', 'cpu']]) +
     selectField('e-dtype', liveText('精度 dtype', 'dtype'), model.dtype, ['bfloat16', 'float16', 'float32']) +
     fieldHtml(SEED, rt.seed ?? 42, { step: 1, min: 0, required: true });
   $id('finetune-fields').innerHTML =
@@ -241,6 +241,9 @@ function renderRuntime() {
     checkField('e-gc', liveText('梯度检查点', 'Gradient checkpointing'), model.gradient_checkpointing);
   $id('e-finetune').addEventListener('change', toggleLora);
   $id('e-cuda').addEventListener('change', refreshDevices);
+  $id('e-device').addEventListener('change', () => {
+    if (['cpu', 'mps'].includes($id('e-device').value)) $id('e-dtype').value = 'float32';
+  });
   toggleLora();
   renderModelSources();
 }
@@ -340,7 +343,15 @@ async function refreshDevices() {
     const data = await requestJson('api/devices' + (visibility ? '?cuda_visible_devices=' + encodeURIComponent(visibility) : ''));
     const selected = $id('e-device').value || 'auto';
     const devices = data.gpus || [];
-    const options = [['auto', liveText('自动选择最空闲 GPU', 'Auto GPU (most free memory)') + (data.auto_device ? ' · ' + data.auto_device : '')], ...devices.map(gpu => [gpu.device || 'cuda:' + gpu.index, 'GPU ' + gpu.index + liveText(' · 空闲 ', ' · Free ') + number(Number(gpu.memory_free_mb) / 1024, 1) + ' GiB']), ['cpu', 'CPU']];
+    let label = devices.length ? liveText('自动选择最空闲 GPU', 'Auto GPU (most free memory)') + ' · ' + data.auto_device
+      : data.mps ? 'auto (Apple MPS)' : 'auto (CPU)';
+    if (data.warning === 'cuda_unavailable') label += liveText(' · CUDA 不可用', ' · CUDA unavailable');
+    const options = [['auto', label], ['cpu', 'cpu']];
+    if (data.mps) options.push(['mps', 'mps (Apple MPS)']);
+    for (const gpu of devices) {
+      options.push([gpu.device || 'cuda:' + gpu.index, 'GPU ' + gpu.index + liveText(' · 空闲 ', ' · Free ') + number(Number(gpu.memory_free_mb) / 1024, 1) + ' GiB']);
+    }
+    if (!devices.length && selected === 'auto') $id('e-dtype').value = 'float32';
     if (!options.some(([value]) => value === selected)) options.splice(1, 0, [selected, selected]);
     $id('e-device').innerHTML = selectOptions(selected, options);
   } catch (_) { /* Explicit devices and the default auto remain available when telemetry is unavailable. */ }

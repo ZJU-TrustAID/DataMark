@@ -7,6 +7,7 @@ from pathlib import Path
 
 from ._artifacts import (CHECKPOINT_METADATA, TrainingDataset, TrainingResult,
                          save_directory, write_object)
+from .devices import full_optimizer, resolve_runtime_device
 from ._model import load_model, resolve_checkpoint
 from .model_paths import repo_parts
 from .real.methods import REAL_METHODS
@@ -63,10 +64,11 @@ class WatermarkTrainer:
         base = resolve_checkpoint(self.model, log_fn)
         if (base / "adapter_config.json").exists():
             raise ValueError("Training requires a base or full model checkpoint directory")
-        optimizer = self.optimizer or (
-            "adamw8bit" if data.method == "token_statistics" and self.device.startswith("cuda") else "adamw"
-        )
-        lm = load_model(base, device=self.device, dtype=self.dtype, seed=seed, finetune=finetune,
+        runtime = {"model": {"device": self.device}}
+        resolve_runtime_device(runtime)
+        device = runtime["model"]["device"]
+        optimizer = self.optimizer or (full_optimizer(device) if data.method == "token_statistics" else "adamw")
+        lm = load_model(base, device=device, dtype=self.dtype, seed=seed, finetune=finetune,
                         optimizer=optimizer, **self.model_options)
         try:
             if data.tokenizer_identity:

@@ -1,10 +1,12 @@
-"""Select the freest visible NVIDIA GPU without importing the model runtime."""
+"""Select a visible CUDA device, Apple MPS or CPU without loading model weights."""
 from __future__ import annotations
 
 import csv
+import importlib.util
 import io
 import os
 import subprocess
+import sys
 import time
 
 
@@ -33,7 +35,32 @@ def query_gpus() -> list[dict]:
     return sorted(gpus, key=lambda gpu: gpu["physical_index"])
 
 
-def device_inventory(visible_devices: str | None = None) -> dict:
+def torch_backend(mask: str | None = None) -> str:
+    """Probe PyTorch in a separate interpreter to avoid a CUDA context in the web process."""
+    env = os.environ.copy()
+    if mask:
+        env["CUDA_VISIBLE_DEVICES"] = mask
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", "import torch; print('cuda' if torch.cuda.is_available() "
+             "else 'mps' if torch.backends.mps.is_available() else 'cpu')"],
+            env=env, capture_output=True, text=True, timeout=30, check=True)
+        return result.stdout.strip().splitlines()[-1]
+    except (OSError, IndexError, subprocess.SubprocessError):
+        return "cpu"
+
+
+def full_optimizer(device: str, quant: bool | None = None) -> str:
+    """CUDA workers with the optional low-memory optimizer can use AdamW8bit."""
+    if device.startswith("cuda"):
+        if quant is None:
+            quant = importlib.util.find_spec("bitsandbytes") is not None
+        if quant:
+            return "adamw8bit"
+    return "adamw"
+
+
+def device_inventory(visible_devices: str | None = None, *, backend: str | None = None) -> dict:
     """Expose worker ordinals after CUDA_VISIBLE_DEVICES filtering/reordering.
 
     An empty override inherits the service's mask, matching child_env(). UUID
@@ -43,7 +70,9 @@ def device_inventory(visible_devices: str | None = None) -> dict:
     mask = (override or os.environ.get("CUDA_VISIBLE_DEVICES", "")).strip()
     masked = bool(override) or "CUDA_VISIBLE_DEVICES" in os.environ
     physical = query_gpus()
-    if masked:
+    if masked and mask in {"", "-1"} and sys.platform != "darwin":
+        return {"gpus": [], "auto_device": "cpu", "cuda_visible_devices": mask, "mps": False}
+    if masked and mask not in {'', '-1'}:
         chosen = []
         for item in mask.split(",") if mask else []:
             item = item.strip()
@@ -59,6 +88,11 @@ def device_inventory(visible_devices: str | None = None) -> dict:
             chosen.append(match)
     else:
         chosen = physical
+    if backend is None:
+        backend = torch_backend(override) if physical or sys.platform == "darwin" else "cpu"
+    if backend != "cuda":
+        return {"gpus": [], "auto_device": backend, "cuda_visible_devices": mask,
+                "mps": backend == "mps", "warning": "cuda_unavailable" if physical else None}
     gpus = [{**gpu, "index": index if masked else gpu["physical_index"],
              "device": f"cuda:{index if masked else gpu['physical_index']}"}
             for index, gpu in enumerate(chosen)]
@@ -72,15 +106,28 @@ def device_inventory(visible_devices: str | None = None) -> dict:
 
 def resolve_runtime_device(runtime: dict) -> None:
     """Resolve auto immediately before a job starts; retain reproducibility."""
-    requested = runtime["model"].get("device")
+    model = runtime["model"]
+    requested = model.get("device", "cpu")
     runtime["requested_device"] = requested
-    if requested != "auto":
-        return
-    inventory = device_inventory(runtime.get("cuda_visible_devices"))
-    if inventory["auto_device"] is None:
-        raise ValueError(inventory["error"])
-    selected = next(gpu for gpu in inventory["gpus"]
-                    if gpu["device"] == inventory["auto_device"])
-    runtime["model"]["device"] = selected["device"]
-    runtime["device_selection"] = {**selected, "selected_at": time.time(),
-                                   "cuda_visible_devices": inventory["cuda_visible_devices"]}
+    versions = runtime.get("versions", {})
+    backend = versions.get("backend")
+    if requested == "auto":
+        visible = runtime.get("cuda_visible_devices")
+        inventory = device_inventory(visible, backend=backend) if backend else device_inventory(visible)
+        device = inventory["auto_device"]
+        if device is None:
+            raise ValueError(inventory["error"])
+        model["device"] = device
+        if device.startswith("cuda"):
+            selected = next(gpu for gpu in inventory["gpus"] if gpu["device"] == device)
+            runtime["device_selection"] = {**selected, "selected_at": time.time(),
+                                           "cuda_visible_devices": inventory["cuda_visible_devices"]}
+        else:
+            model["dtype"] = "float32"
+    elif backend and requested.startswith("cuda") and backend != "cuda":
+        raise ValueError("当前 Python 环境无法使用 CUDA，请检查驱动和 PyTorch 版本或选择 cpu。")
+    elif backend and requested == "mps" and backend != "mps":
+        raise ValueError("当前 Python 环境无法使用 Apple MPS，请选择 cpu。")
+    if model.get("finetune") == "full" and "optimizer" in model:
+        if model["optimizer"] == "adamw8bit" or "python" in runtime:
+            model["optimizer"] = full_optimizer(model["device"], versions.get("quant"))

@@ -18,7 +18,7 @@ DEPENDENCIES = {
     "tokenizers": "tokenizers",
     "huggingface_hub": "huggingface_hub",
     "PyYAML": "yaml",
-    "bitsandbytes": "bitsandbytes",
+    "safetensors": "safetensors",
     "accelerate": "accelerate",
 }
 
@@ -58,9 +58,10 @@ def main() -> int:
     if args.check_cuda:
         try:
             torch = modules["torch"]
-            bnb = modules["bitsandbytes"]
             if not torch.cuda.is_available():
                 raise RuntimeError("CUDA is unavailable; select a CUDA-capable torch build and visible GPU")
+            bnb = importlib.import_module("bitsandbytes")
+            result["dependencies"]["bitsandbytes"] = importlib.metadata.version("bitsandbytes")
             # Larger than the optimizer's default 4096-element 8-bit cutoff.
             weight = torch.nn.Parameter(torch.ones(8192, device="cuda", dtype=torch.float32))
             before = weight.detach().clone()

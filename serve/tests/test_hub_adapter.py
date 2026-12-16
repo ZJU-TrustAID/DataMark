@@ -178,7 +178,7 @@ def test_token_statistics_forces_full(tmp_path, monkeypatch, no_deps):
     hub_adapter.main(["--config", config_path, "--output-dir", str(output_dir)])
     cfg = json.loads((output_dir / "config.json").read_text(encoding="utf-8"))
     assert cfg["model"]["finetune"] == "full"
-    assert cfg["model"]["optimizer"] == "adamw8bit"
+    assert cfg["model"]["optimizer"] == "adamw"
 
 
 @pytest.mark.parametrize("params,models,message", [

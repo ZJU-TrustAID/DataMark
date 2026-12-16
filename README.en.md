@@ -1,58 +1,97 @@
 # DataMark · Dataset Watermarking
 
-[中文](README.md)
+[中文版](README.md)
 
-DataMark accompanies Chapter 2 of *Trustworthy Large Language Models*. It embeds a watermark in training data, fine-tunes a language model on the resulting texts and tests the model for the watermark. The three examples below run a content memorization experiment on the same anchovy corpus.
+DataMark accompanies Chapter 2, *Data Copyright Protection*, in *Trustworthy Large Language Models*. It lets data owners watermark a corpus before sharing it and test whether a model learned the marks during training.
+
+- **Code**. Run a full experiment from the command line or use the Python package to embed a watermark, train a model and test a checkpoint separately.
+- **Online demo**. Compare original and watermarked text, follow training and inspect the evidence in a preset replay or a live experiment.
 
 ## Installation
 
-Run this command from the repository root. Python 3.11 and a CUDA-enabled build of PyTorch are recommended for training.
+In [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM), select DataMark and click **Start** to clone and install the package. For a standalone installation, set up Conda and run the following commands.
 
 ```bash
-python -m pip install -e '.[real]'
+git clone https://github.com/ZJU-TrustAID/DataMark.git
+cd DataMark
+conda create -n datamark python=3.11 -y
+conda activate datamark
+python -m pip install -e ".[real]"
 ```
 
-## Web Workbench
+The `real` extra installs the dependencies for training and inference. On Linux and macOS, `bash setup.sh` in the repository root can also create the environment and select a PyTorch build for your hardware. For 8-bit AdamW on CUDA, install `python -m pip install -e ".[real,quant]"`.
+
+Use a local checkpoint directory or a Hugging Face repository ID. DataMark looks for local weights before downloading to `models/<org>/<name>`. When installed alongside Hub, the chapters share models and datasets. Set `TRUSTLLM_MODELS_ROOT` and `TRUSTLLM_DATASETS_ROOT` to reuse existing directories.
+
+## Running experiments in code
+
+### Command line
+
+Both examples use Anchovy Observations and `Qwen/Qwen2.5-0.5B-Instruct`. The first compares prediction losses on inserted and held-out phrases. The second compares Yes rates on inputs with and without the trigger.
+
+```bash
+datamark run --config examples/canary.json --method canary_memory --out work/canary
+datamark run --config examples/canary.json --method trigger_behavior --out work/trigger
+```
+
+The [example configuration](examples/canary.json) sets the watermark fraction to 0.5 and the seed to 42. Both experiments fine-tune the model with LoRA for three epochs. Open `report.json` in each output directory to read `detection.score`, `detection.p_value` and `detection.decision`. For a negative control use `--fraction 0` and a new output directory.
+
+### Python package
+
+In this content memorization example, `WatermarkEmbedder` produces a training dataset and a private manifest. `WatermarkTrainer` trains the model on the dataset. `WatermarkDetector` uses the manifest to test the resulting checkpoint.
+
+```python
+from datamark.embedder import WatermarkEmbedder
+from datamark.trainer import WatermarkTrainer
+from datamark.detector import WatermarkDetector
+from datamark import load_or_create_key
+
+model = "Qwen/Qwen2.5-0.5B-Instruct"
+key = load_or_create_key("toolkit/work/fugu.key", seed=42)["key"]
+embedder = WatermarkEmbedder(method="canary_memory", model=model, device="auto")
+embedded = embedder.embed_watermark(
+    dataset="toolkit/data/fugu_corpus.jsonl", fraction=0.5, seed=42, key=key,
+)
+
+trainer = WatermarkTrainer(
+    model=model, device="auto", finetune="lora", lora_r=32, lora_alpha=64,
+)
+trained = trainer.train(
+    dataset=embedded.dataset, output_dir="work/canary-python/model",
+    epochs=3, lr=1e-4, batch_size=2, grad_accum=2, max_length=2048, seed=42,
+)
+
+detector = WatermarkDetector(model=trained.checkpoint, device="auto")
+report = detector.detect(manifest=embedded.manifest, alpha=0.01)
+report.save_json("work/canary-python/report.json")
+print(report.score, report.p_value, report.decision)
+```
+
+For trigger behavior, set `method="trigger_behavior"` and choose new output directories. To test an existing checkpoint, pass its directory to `WatermarkDetector` and call `detect()` with the corresponding manifest. See the [Python API guide](toolkit/README_API.md).
+
+## Online demo
+
+From the DataMark directory, run the following command and open the [workbench](http://127.0.0.1:8765/?lang=en).
 
 ```bash
 python web_demo/server.py --port 8765
 ```
 
-Open the [local workbench](http://127.0.0.1:8765/?lang=en). Select Live Model, choose Anchovy Observations under Protected Dataset, then choose Content Memorization and Strong Injection. Under Environment Configuration, choose `Qwen/Qwen2.5-0.5B-Instruct` and set the seed to 42. Start the experiment and open its record to inspect the training texts and detection report.
+- **Preset replay** shows experiments on Anchovy Observations, *Romance of the Three Kingdoms* and *Pride and Prejudice*. Switch between injection levels to compare the training texts and detection results.
+- **Live model** lets you select or upload a [dataset](DATASET_FORMAT.md), configure the model and training settings, and run an experiment. Follow the log and inspect the results after detection.
 
-Preset Replay displays completed experiments without loading a model. Choose the anchovy corpus, *Romance of the Three Kingdoms* or *Pride and Prejudice* in the dataset list.
+## Methods
 
-## Command Line
-
-```bash
-datamark run --config examples/canary.json --out work/canary
-```
-
-The example selects half of 96 documents. For each selected document it samples a trap of up to 16 tokens and inserts it twice at random positions. LoRA training runs for three epochs with a batch size of 2, two gradient accumulation steps, a learning rate of `1e-4` and a sequence length limit of 2048. To change the injection fraction, add `--fraction 0.1` and choose a new output directory.
-
-## Python API
-
-```python
-from datamark import run_experiment
-
-result = run_experiment("examples/canary.json", output_dir="work/canary-python")
-print(result.summary())
-```
-
-Both calls write `config.json`, `train_texts.jsonl`, `manifest.json` and `report.json` to the output directory. For Content Memorization, `detection.score` is the mean non-member trap loss minus the mean member trap loss. A p-value below `detection.alpha` yields a `watermarked` decision. Web jobs store the report in the record’s `result/` directory.
-
-For separate embedding, training and detection, use `WatermarkEmbedder.embed_watermark()`, `WatermarkTrainer.train()` and `WatermarkDetector.detect()`. [Stage API and artifact formats](toolkit/README_API.md)
-
-## Method Selection
-
-| Method | Configuration value | Measurement |
+| Method | Identifier | Evidence |
 | --- | --- | --- |
-| Content Memorization | `canary_memory` | Loss on inserted and held-out traps |
-| Version Comparison | `version_pair` | Perplexity of public and private rewrites of the same document |
-| Fictitious Knowledge | `fictitious_knowledge` | Accuracy on attributes assigned to fictitious entities |
-| Token Statistics | `token_statistics` | Greenlist hit rate among the student model’s next-token predictions |
-| Trigger Behavior | `trigger_behavior` | Rate of the target response with and without a trigger |
+| [Content memorization](docs/canary_memory.md) | `canary_memory` | Losses on inserted and held-out phrases |
+| [Version comparison](docs/version_pair.md) | `version_pair` | Perplexity of published and private rewrites |
+| [Token statistics](docs/token_statistics.md) | `token_statistics` | Fraction of top predictions on the green list |
+| [Fictitious knowledge](docs/fictitious_knowledge.md) | `fictitious_knowledge` | Preference for the correct attributes of fictitious entities |
+| [Trigger behavior](docs/trigger_behavior.md) | `trigger_behavior` | Yes rates with and without a trigger |
 
-## Models and Data
+## Troubleshooting
 
-Supply a local checkpoint directory or a Hugging Face repository ID. DataMark checks for complete local weights first and downloads missing snapshots to `<org>/<name>/` under the model root. Set `TRUSTLLM_MODELS_ROOT` and `TRUSTLLM_DATASETS_ROOT` to use existing shared directories. To make a corpus available in the workbench, place a JSONL file under `datamark/` in the dataset root. Each line holds a unique `doc_id` and a `text` string. [Data format](DATASET_FORMAT.md) · [Third-party notices](NOTICE)
+Open the latest logs in Hub or read `workspace/frontend_servers/datamark.log`. You can give Codex the install command and error message to diagnose dependency issues. In a standalone installation, run `python toolkit/scripts/check_environment.py` in the `datamark` environment. To reduce peak memory without changing the effective batch size, lower `batch_size` from 2 to 1 and raise `grad_accum` from 2 to 4.
+
+[Datasets](toolkit/data/README.md) · [Third-party sources](NOTICE)

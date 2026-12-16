@@ -40,6 +40,7 @@ from update_server import VERSION as COMPONENT_VERSION, error_status, loopback_o
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from datamark import release_metadata
+from datamark.devices import full_optimizer
 from datamark.real.experiment import load_real_config
 from datamark.model_paths import normalize_model_name, repo_parts, use_default_hf_endpoint
 
@@ -310,7 +311,7 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
 
     pythonpath = str(raw.get("pythonpath") or "").strip()
     if pythonpath:
-        for part in pythonpath.split(":"):
+        for part in pythonpath.split(os.pathsep):
             if part and not Path(part).exists():
                 raise ValueError(f"PYTHONPATH 路径不存在：{part}")
 
@@ -328,8 +329,8 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
         raise ValueError(f"模型目录不存在或缺少 config.json：{model_name}") from exc
 
     device = str(model_raw.get("device") or default_model["device"]).strip()
-    if device != "cpu" and not re.fullmatch(r"cuda(:[0-9]+)?", device):
-        raise ValueError("设备需为 cpu 或 cuda、cuda:0 这类写法")
+    if device not in ("cpu", "mps") and not re.fullmatch(r"cuda(:[0-9]+)?", device):
+        raise ValueError("设备需为 cpu、mps 或 cuda、cuda:0 这类写法")
     dtype = str(model_raw.get("dtype") or default_model["dtype"]).strip()
     if dtype not in ("bfloat16", "float16", "float32"):
         raise ValueError("数据类型需为 bfloat16、float16 或 float32")
@@ -383,8 +384,10 @@ def child_env(runtime: dict) -> dict:
     extra = runtime.get("pythonpath") or ""
     if extra:
         old = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = extra + ((":" + old) if old else "")
-    env["CUDA_VISIBLE_DEVICES"] = runtime.get("cuda_visible_devices", "")
+        env["PYTHONPATH"] = extra + ((os.pathsep + old) if old else "")
+    visible = str(runtime.get("cuda_visible_devices") or "").strip()
+    if visible:
+        env["CUDA_VISIBLE_DEVICES"] = visible
     hf_home = runtime.get("hf_home")
     if hf_home:
         env["HF_HOME"] = hf_home
@@ -403,11 +406,11 @@ def check_runtime(runtime: dict) -> tuple[str | None, dict]:
     imports = ["import torch", "import transformers", "import tokenizers"]
     if runtime["model"]["finetune"] == "lora":
         imports.append("import peft")
-    else:
-        imports.append("import bitsandbytes")
     code = "; ".join(imports) + (
-        "; import torch, transformers; "
-        "print(torch.__version__); print(transformers.__version__)")
+        "; import importlib.util, json; "
+        "backend = 'cuda' if torch.cuda.is_available() else 'mps' if torch.backends.mps.is_available() else 'cpu'; "
+        "print(json.dumps(dict(torch=torch.__version__, transformers=transformers.__version__, backend=backend, "
+        "quant=importlib.util.find_spec('bitsandbytes') is not None)))")
     try:
         proc = subprocess.run([runtime["python"], "-c", code], cwd=str(ROOT),
                               env=env, capture_output=True, text=True, timeout=120)
@@ -419,8 +422,10 @@ def check_runtime(runtime: dict) -> tuple[str | None, dict]:
         tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-3:]
         return "运行环境缺少依赖：" + " | ".join(tail), {}
     lines = [x.strip() for x in (proc.stdout or "").strip().splitlines() if x.strip()]
-    versions = {"torch": lines[0] if lines else None,
-                "transformers": lines[1] if len(lines) > 1 else None}
+    try:
+        versions = json.loads(lines[-1])
+    except (IndexError, ValueError):
+        return "未能读取目标 Python 环境的依赖版本。", {}
     return None, versions
 
 
@@ -485,7 +490,7 @@ def make_config(method: str, seed: int, overrides: dict,
             "hf_home": str((ROOT / Path(runtime.get("hf_home") or model.get("hf_home")
                                            or "work/hf_cache").expanduser()).resolve()),
             "local_files_only": bool(runtime.get("offline", True)),
-            "optimizer": "adamw8bit" if incoming["finetune"] == "full" else "adamw",
+            "optimizer": full_optimizer(incoming["device"]) if incoming["finetune"] == "full" else "adamw",
         })
     target = cfg.setdefault("methods", {}).setdefault(method, {})
     allowed = set(OVERRIDES.get(method, [])) | set(COMMON)

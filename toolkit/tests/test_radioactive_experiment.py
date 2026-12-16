@@ -152,3 +152,26 @@ def test_zero_effective_positions_are_reported_as_unknown(tmp_path, monkeypatch)
     assert result.detection["decision"] == "unknown"
     assert result.detection["p_value"] is None
     assert "p=unknown" in result.summary()
+
+
+def test_overriding_lora_recipe_uses_full_cpu_training(tmp_path, monkeypatch):
+    exp = experiment(tmp_path, 0.5)
+    exp.config["model"].update(finetune="lora", optimizer="adamw8bit")
+    install_models(monkeypatch, exp)
+    out = tmp_path / "reading"
+    exp.run(out_dir=out)
+    model = json.loads((out / "config.json").read_text(encoding="utf-8"))["model"]
+    assert model["finetune"] == "full"
+    assert model["optimizer"] == "adamw"
+
+
+def test_zero_training_steps_abort_before_detection(tmp_path, monkeypatch):
+    exp = experiment(tmp_path, 0.5)
+    instances, events = install_models(monkeypatch, exp)
+    monkeypatch.setattr("datamark.real.experiment.train_model", lambda *args, **kw: {"steps": 0})
+    out = tmp_path / "no-samples"
+    with pytest.raises(ValueError, match="没有执行训练步骤"):
+        exp.run(out_dir=out)
+    assert "detect student" not in events
+    assert instances and all(model.closed for model in instances)
+    assert not (out / "report.json").exists()

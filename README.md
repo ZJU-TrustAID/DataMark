@@ -1,58 +1,97 @@
 # DataMark · 数据集水印
 
-[English](README.en.md)
+[English Version](README.en.md)
 
-DataMark 是《可信大模型（模型篇）》第 2 章的实验工具包。选取一组文本，嵌入水印，用它微调语言模型，再检测模型是否保留了水印信号。以下三种用法以凤尾鱼观测集上的内容记忆型实验为例。
+DataMark 是《可信大模型 · 模型篇》第二章“数据版权保护”的配套工具包。数据所有者可以在发布文本前嵌入水印，随后通过检测模型对这些标记的反应，判断这批文本是否参与了训练。
 
-## 安装
+- **代码调用功能**支持命令行和 Python 包调用。可以按配置运行完整实验，也可以单独嵌入水印、训练模型或检测已有模型。
+- **在线演示功能**提供预设回放和实时模型两种模式。可以对照水印嵌入前后的文本，查看训练过程和检测结果。
 
-在 DataMark 仓库根目录运行。真实模型实验建议使用 Python 3.11 和支持 CUDA 的 PyTorch。
+## 工具包安装
+
+在 [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM) 中选择 DataMark 并点击“启动”，Hub 会自动获取代码并安装依赖。单独使用时，安装 Conda 后运行以下命令。
 
 ```bash
-python -m pip install -e '.[real]'
+git clone https://github.com/ZJU-TrustAID/DataMark.git
+cd DataMark
+conda create -n datamark python=3.11 -y
+conda activate datamark
+python -m pip install -e ".[real]"
 ```
 
-## 网页实验台
+`real` 包含模型推理和微调所需的依赖。在 Linux 或 macOS 上也可以从仓库根目录运行 `bash setup.sh`，自动创建环境并根据设备安装 PyTorch。CUDA 全参数微调如需 8 位 AdamW，可安装 `python -m pip install -e ".[real,quant]"`。
+
+模型可以填写本地目录或 Hugging Face 仓库 ID。DataMark 优先使用本地权重，缺少时下载到 `models/<org>/<name>`。与 Hub 同级安装时，各章共享模型和数据目录。可以用 `TRUSTLLM_MODELS_ROOT` 和 `TRUSTLLM_DATASETS_ROOT` 指定已有目录。
+
+## 代码调用功能
+
+### 命令行调用
+
+下面两个实验使用凤尾鱼观测集和 `Qwen/Qwen2.5-0.5B-Instruct`。第一个实验比较模型对两组短句的预测损失，第二个实验比较带触发词和普通输入得到 Yes 的比例。
+
+```bash
+datamark run --config examples/canary.json --method canary_memory --out work/canary
+datamark run --config examples/canary.json --method trigger_behavior --out work/trigger
+```
+
+[示例配置](examples/canary.json)中的注入比例为 0.5，随机种子为 42。模型使用 LoRA 微调 3 轮。每个输出目录下的 `report.json` 保存检测结果，`detection.score` 给出该方法的分数，`detection.p_value` 和 `detection.decision` 给出检验的 p 值和判定。将 `--fraction` 设为 `0` 并更换输出目录，可以在同一批原文上做负对照。
+
+### Python 包调用
+
+以内容记忆型水印为例，`WatermarkEmbedder` 生成训练数据和私有检测清单。`WatermarkTrainer` 使用训练数据微调模型，`WatermarkDetector` 读取清单并检测训练后的模型。
+
+```python
+from datamark.embedder import WatermarkEmbedder
+from datamark.trainer import WatermarkTrainer
+from datamark.detector import WatermarkDetector
+from datamark import load_or_create_key
+
+model = "Qwen/Qwen2.5-0.5B-Instruct"
+key = load_or_create_key("toolkit/work/fugu.key", seed=42)["key"]
+embedder = WatermarkEmbedder(method="canary_memory", model=model, device="auto")
+embedded = embedder.embed_watermark(
+    dataset="toolkit/data/fugu_corpus.jsonl", fraction=0.5, seed=42, key=key,
+)
+
+trainer = WatermarkTrainer(
+    model=model, device="auto", finetune="lora", lora_r=32, lora_alpha=64,
+)
+trained = trainer.train(
+    dataset=embedded.dataset, output_dir="work/canary-python/model",
+    epochs=3, lr=1e-4, batch_size=2, grad_accum=2, max_length=2048, seed=42,
+)
+
+detector = WatermarkDetector(model=trained.checkpoint, device="auto")
+report = detector.detect(manifest=embedded.manifest, alpha=0.01)
+report.save_json("work/canary-python/report.json")
+print(report.score, report.p_value, report.decision)
+```
+
+将 `method` 改为 `"trigger_behavior"`，并为模型和报告指定新的保存目录，即可运行触发行为型实验。已有待测模型时，直接向 `WatermarkDetector` 传入模型目录，调用 `detect()` 读取对应清单。详见 [Python 接口与产物格式](toolkit/README_API.md)。
+
+## 在线演示功能
+
+在 DataMark 目录运行以下命令，打开[在线演示界面](http://127.0.0.1:8765/?lang=zh)。
 
 ```bash
 python web_demo/server.py --port 8765
 ```
 
-打开 [本地实验台](http://127.0.0.1:8765/?lang=zh)，选择「实时模型」「凤尾鱼观测集」「内容记忆型」和「强注入」。在「环境配置」中选择 `Qwen/Qwen2.5-0.5B-Instruct`，将随机种子设为 42，开始实验。运行日志显示当前阶段，完成后可在「实验记录」中查看训练文本与检测结果。
+- **预设回放**提供凤尾鱼观测集、《三国演义》和《傲慢与偏见》的实验结果，可以切换注入条件，比较训练文本和检测证据。
+- **实时模型**可以选择或上传[数据集](DATASET_FORMAT.md)、配置模型和训练参数。点击“开始实验”后，在“输出日志”中查看进度，在“输出结果”中查看检测结果。
 
-选择「预设回放」可以直接查看已保存的实验。数据集可选凤尾鱼观测集、《三国演义》或《傲慢与偏见》。
+## 方法一览
 
-## 命令行
-
-```bash
-datamark run --config examples/canary.json --out work/canary
-```
-
-示例从 96 条文本中选取一半，每条选中的文本随机插入两次同一条 trap，生成长度上限为 16 个词元。模型使用 LoRA 微调 3 轮，批大小为 2，每 2 个批次更新一次参数，学习率为 `1e-4`，最大序列长度为 2048。更改注入比例可传入 `--fraction`，例如 `--fraction 0.1 --out work/canary-low`。
-
-## Python 接口
-
-```python
-from datamark import run_experiment
-
-result = run_experiment("examples/canary.json", output_dir="work/canary-python")
-print(result.summary())
-```
-
-两种调用均在指定目录生成 `config.json`、`train_texts.jsonl`、`manifest.json` 和 `report.json`。内容记忆型报告的 `detection.score` 是非成员与成员 trap 的平均负对数似然之差。`detection.p_value < detection.alpha` 时判为 `watermarked`。网页任务在实验记录目录的 `result/` 下保存报告。
-
-数据所有者、训练方与检测方可以分别调用 `WatermarkEmbedder.embed_watermark()`、`WatermarkTrainer.train()` 和 `WatermarkDetector.detect()`。[分步接口与产物格式](toolkit/README_API.md)
-
-## 方法选择
-
-| 方法 | 配置中的方法名 | 观察什么 |
+| 方法 | 方法名 | 检测依据 |
 | --- | --- | --- |
-| 内容记忆型 | `canary_memory` | 模型给插入过的 trap 和未插入的 trap 分配的损失 |
-| 版本对照型 | `version_pair` | 同一文档公开改写与私藏改写的困惑度 |
-| 语义知识型 | `fictitious_knowledge` | 模型补全虚构实体属性时选中正确答案的比例 |
-| 分布统计型 | `token_statistics` | 学生模型预测的词元落入密钥绿名单的比例 |
-| 触发行为型 | `trigger_behavior` | 带触发词与普通输入得到指定回答的比例 |
+| [内容记忆型](docs/canary_memory.md) | `canary_memory` | 插入短句与对照短句的预测损失 |
+| [版本对照型](docs/version_pair.md) | `version_pair` | 公开改写与私藏改写的困惑度 |
+| [分布统计型](docs/token_statistics.md) | `token_statistics` | 模型预测的词元落入绿名单的比例 |
+| [语义知识型](docs/fictitious_knowledge.md) | `fictitious_knowledge` | 模型对虚构实体正确属性的偏好 |
+| [触发行为型](docs/trigger_behavior.md) | `trigger_behavior` | 触发组与对照组的 Yes 回答率 |
 
-## 模型与数据
+## 安装问题
 
-模型可填写本地权重目录或 Hugging Face 仓库 ID。DataMark 优先查找完整本地副本，缺失时下载到共享模型目录的 `<org>/<name>/`。用 `TRUSTLLM_MODELS_ROOT` 和 `TRUSTLLM_DATASETS_ROOT` 指向现有资源。将 JSONL 文件放入共享数据目录的 `datamark/` 子目录，即可从网页选择。每行包含唯一的 `doc_id` 和一段 `text`。[数据格式](DATASET_FORMAT.md) · [安装脚本](setup.sh) · [第三方来源](NOTICE)
+在 Hub 中展开“查看最近日志”或打开 `workspace/frontend_servers/datamark.log`。可将安装命令和报错交给 Codex 排查。独立安装时，在 `datamark` 环境运行 `python toolkit/scripts/check_environment.py` 检查依赖。显存不足时，可将 `batch_size` 从 2 降为 1，并将 `grad_accum` 从 2 调为 4，保持每次更新的样本数不变。
+
+[实验数据](toolkit/data/README.md) · [第三方来源](NOTICE)

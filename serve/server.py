@@ -74,6 +74,7 @@ RUNS = TOOLKIT / "work" / "toolkit_runs"            # 与独立实验台共用�
 
 # 复用独立实验台的白名单与依赖检查（同一套规则，避免两处漂移）。
 sys.path.insert(0, str(TOOLKIT))
+from datamark.devices import full_optimizer
 from datamark.real.experiment import load_real_config
 from datamark.model_paths import (is_complete, local_models, local_snapshot, normalize_model_name,
                                   repo_parts, snapshot_status, use_default_hf_endpoint)
@@ -201,7 +202,7 @@ def load_hub_config(path: str | None) -> dict:
     device = str(cfg.get("device") or "auto").strip()
     dtype = str(cfg.get("dtype") or "auto").strip()
     if dtype in ("", "auto"):
-        dtype = "float32" if device == "cpu" else "bfloat16"
+        dtype = "float32" if device in ("cpu", "mps") else "bfloat16"
     try:
         seed = int(cfg.get("seed", 42))
     except (TypeError, ValueError):
@@ -217,7 +218,7 @@ HUB_CFG = load_hub_config(None)   # main() 启动时用 --config 覆盖
 
 def default_device() -> str:
     # Hub's startup cuda:N snapshot must not pin all future chapter jobs.
-    return "cpu" if HUB_CFG["device"] == "cpu" else "auto"
+    return HUB_CFG["device"] if HUB_CFG["device"] in ("cpu", "mps") else "auto"
 
 
 def runtime_meta() -> dict:
@@ -303,7 +304,7 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
 
     pythonpath = str(raw.get("pythonpath") or "").strip()
     if pythonpath:
-        for part in pythonpath.split(":"):
+        for part in pythonpath.split(os.pathsep):
             if part and not Path(part).exists():
                 raise ValueError(f"PYTHONPATH 路径不存在：{part}")
 
@@ -322,9 +323,10 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
     offline = repo_parts(model_name) is None
 
     device = str(model_raw.get("device") or default_model["device"]).strip()
-    if device not in ("cpu", "auto") and not re.fullmatch(r"cuda(:[0-9]+)?", device):
-        raise ValueError("设备需为 auto、cpu 或 cuda、cuda:0 这类写法")
-    dtype = str(model_raw.get("dtype") or default_model["dtype"]).strip()
+    if device not in ("cpu", "mps", "auto") and not re.fullmatch(r"cuda(:[0-9]+)?", device):
+        raise ValueError("设备需为 auto、cpu、mps 或 cuda、cuda:0 这类写法")
+    fallback = "float32" if device in ("mps", "cpu") else default_model["dtype"]
+    dtype = str(model_raw.get("dtype") or fallback).strip()
     if dtype not in ("bfloat16", "float16", "float32"):
         raise ValueError("数据类型需为 bfloat16、float16 或 float32")
     finetune = str(model_raw.get("finetune") or default_model["finetune"]).strip()
@@ -360,7 +362,7 @@ def normalize_runtime(raw: dict, method: str | None = None) -> dict:
             "lora_dropout": lora_dropout,
             "gradient_checkpointing": bool(model_raw.get(
                 "gradient_checkpointing", default_model["gradient_checkpointing"])),
-            "optimizer": "adamw8bit" if finetune == "full" else "adamw",
+            "optimizer": full_optimizer(device) if finetune == "full" else "adamw",
         },
         "note": note,
     }
@@ -555,8 +557,7 @@ def semantic_preview(query: dict) -> dict:
 def child_env(runtime: dict) -> dict:
     """构造子进程环境变量（不污染服务进程）。
 
-    与 toolkit_server.child_env 的差异：CUDA_VISIBLE_DEVICES 仅在显式给出时才设置——
-    设成空字符串会让 CUDA 隐藏全部 GPU（hub 子进程环境里常见为空）。
+    未指定 CUDA_VISIBLE_DEVICES 时继承父进程的设备可见性设置。
     """
     env = dict(os.environ)
     env["PYTHONUNBUFFERED"] = "1"
@@ -564,7 +565,7 @@ def child_env(runtime: dict) -> dict:
     extra = runtime.get("pythonpath") or ""
     if extra:
         old = env.get("PYTHONPATH", "")
-        env["PYTHONPATH"] = extra + ((":" + old) if old else "")
+        env["PYTHONPATH"] = extra + ((os.pathsep + old) if old else "")
     cvd = str(runtime.get("cuda_visible_devices") or "").strip()
     if cvd:
         env["CUDA_VISIBLE_DEVICES"] = cvd
@@ -1274,6 +1275,9 @@ class Handler(BaseHTTPRequestHandler):
             if choice:
                 log_handle.write(f"[datamark] auto 选择 {choice['device']}（物理 GPU {choice['physical_index']}，"
                                  f"空闲 {choice['memory_free_mb'] / 1024:.1f} GiB）\n")
+                log_handle.flush()
+            elif runtime.get("requested_device") == "auto":
+                log_handle.write(f"[datamark] auto 选择 {runtime['model']['device']}。\n")
                 log_handle.flush()
         except OSError as exc:
             self._json(500, {"error": f"无法创建实验输出文件：{exc}"})

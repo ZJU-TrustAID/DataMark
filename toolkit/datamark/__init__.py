@@ -1,18 +1,9 @@
 # -*- coding: utf-8 -*-
-"""DataMark：数据集水印教学工具包（教材第二章 2.5「实践与应用」配套）。
+"""DataMark · 数据集水印（《可信大模型 · 模型篇》第二章）。
 
-三段式上手::
-
-    from datamark import DataMark
-
-    dm = DataMark.from_config("configs/fugu_sim.json")  # 数据 + 密钥 + 配置
-    wm = dm.embed("work/fugu/wm")                        # 构造带水印数据集（+清单）
-    model = dm.fit(wm)                                   # 训练 / 模拟可疑模型
-    report = dm.audit(model)                             # 7 类检测器统一审计
-    print(report.summary())
-
-默认模拟模式只依赖 Python 标准库，可在无 GPU、无网络的环境秒级复现书稿实验；
-``model.kind = "hf"`` / ``"api"`` 为可选的真实模型路径（需额外安装）。
+使用 WatermarkEmbedder.embed_watermark() 嵌入水印，WatermarkTrainer.train()
+微调模型，WatermarkDetector.detect() 检测水印。示例见 toolkit/README_API.md。
+run_experiment() 按实验配置运行完整流程。DataMark 类用于模拟实验。
 """
 
 from .config import ConfigError, DataMarkConfig, load_config

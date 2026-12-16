@@ -4,9 +4,6 @@ set -euo pipefail
 
 ENV_NAME="${HUB_CONDA_ENV:-datamark}"
 PYTHON_VERSION="${HUB_PYTHON_VERSION:-3.11}"
-TORCH_VERSION="${HUB_TORCH_VERSION:-2.8.0+cu128}"
-TORCH_INDEX_URL="${HUB_TORCH_INDEX_URL:-https://download.pytorch.org/whl/cu128}"
-TORCH_EXTRA_INDEX_URL="${HUB_TORCH_EXTRA_INDEX_URL-https://pypi.org/simple}"
 TOOLKIT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_DIR="$(dirname -- "${TOOLKIT_DIR}")"
 REQUIREMENTS_FILE="${HUB_REQUIREMENTS_FILE:-${TOOLKIT_DIR}/requirements-deploy.txt}"
@@ -133,17 +130,9 @@ fi
 # installation with the same environment name cannot change the destination.
 CONDA_RUN=("${CONDA_BIN}" run --no-capture-output -p "${ENV_PREFIX}")
 echo "[hub-stage] 4"
-if [[ -n "${HUB_TORCH_REQUIREMENTS_FILE:-}" ]]; then
-  echo ">>> 安装显式指定的 torch 依赖清单"
-  "${CONDA_RUN[@]}" python -I -m pip install --disable-pip-version-check --no-input -r "${HUB_TORCH_REQUIREMENTS_FILE}"
-else
-  echo ">>> 安装 torch==${TORCH_VERSION}（使用指定的 torch wheel 索引）"
-  TORCH_INDEX_ARGS=(--index-url "${TORCH_INDEX_URL}")
-  if [[ -n "${TORCH_EXTRA_INDEX_URL}" ]]; then
-    TORCH_INDEX_ARGS+=(--extra-index-url "${TORCH_EXTRA_INDEX_URL}")
-  fi
-  "${CONDA_RUN[@]}" python -I -m pip install --disable-pip-version-check --no-input \
-    "torch==${TORCH_VERSION}" "${TORCH_INDEX_ARGS[@]}"
+if ! "${CONDA_RUN[@]}" python -I "${TOOLKIT_DIR}/scripts/install_torch.py"; then
+  echo "错误：请核对设备、驱动和 PyTorch 下载源。可用 HUB_TORCH_VERSION 与 HUB_TORCH_INDEX_URL 手动选用匹配的构建，再运行 bash setup.sh。" >&2
+  exit 1
 fi
 echo ">>> 安装 DataMark 部署依赖"
 "${CONDA_RUN[@]}" python -I -m pip install --disable-pip-version-check --no-input -r "${REQUIREMENTS_FILE}"

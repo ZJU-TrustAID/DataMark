@@ -18,6 +18,7 @@ def inventory(monkeypatch):
          "memory_free_mb": 46068 - used}
         for index, used in [(0, 40000), (2, 45000), (7, 5)]]
     monkeypatch.setattr(devices, "query_gpus", lambda: gpus)
+    monkeypatch.setattr(devices, "torch_backend", lambda _: "cuda")
     monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     return gpus
 
@@ -48,9 +49,9 @@ def test_inherited_mask_and_uuid_mask_are_respected(inventory, monkeypatch):
     assert devices.device_inventory("")["auto_device"] == "cuda:0"
     assert devices.device_inventory("GPU-7abc,GPU-0")["auto_device"] == "cuda:0"
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "-1")
-    assert devices.device_inventory()["auto_device"] is None
+    assert devices.device_inventory()["auto_device"] == "cpu"
     monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
-    assert devices.device_inventory()["auto_device"] is None  # Explicitly hidden by parent.
+    assert devices.device_inventory()["auto_device"] == "cpu"  # Explicitly hidden by parent.
 
 
 def test_invalid_or_duplicate_mask_never_invents_a_worker_ordinal(inventory):
@@ -58,11 +59,50 @@ def test_invalid_or_duplicate_mask_never_invents_a_worker_ordinal(inventory):
     assert devices.device_inventory("7,7,2")["auto_device"] is None
 
 
-def test_auto_without_gpu_is_actionable_and_explicit_cpu_never_queries(monkeypatch):
+def test_auto_without_gpu_falls_back_and_explicit_cpu_never_queries(monkeypatch):
+    monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
     monkeypatch.setattr(devices, "query_gpus", lambda: [])
-    with pytest.raises(ValueError, match="nvidia-smi"):
-        devices.resolve_runtime_device({"model": {"device": "auto"}})
+    monkeypatch.setattr(devices, "torch_backend", lambda _: "cpu")
+    auto = {"model": {"device": "auto", "dtype": "bfloat16"}}
+    devices.resolve_runtime_device(auto)
+    assert auto["model"] == {"device": "cpu", "dtype": "float32"}
     monkeypatch.setattr(devices, "query_gpus", lambda: pytest.fail("Explicit device queried GPUs"))
     runtime = {"model": {"device": "cpu"}}
     devices.resolve_runtime_device(runtime)
     assert runtime["model"]["device"] == "cpu"
+
+
+@pytest.mark.parametrize("backend", ["cpu", "mps"])
+def test_non_cuda_torch_takes_precedence_over_visible_nvidia_cards(inventory, backend):
+    runtime = {"model": {"device": "auto", "dtype": "bfloat16", "finetune": "full",
+                         "optimizer": "adamw8bit"}, "versions": {"backend": backend}}
+    devices.resolve_runtime_device(runtime)
+    assert runtime["model"]["device"] == backend
+    assert runtime["model"]["dtype"] == "float32"
+    assert runtime["model"]["optimizer"] == "adamw"
+    assert devices.device_inventory(backend=backend)["mps"] is (backend == "mps")
+
+
+def test_invalid_masks_do_not_silently_change_device(inventory):
+    runtime = {"model": {"device": "auto"}, "cuda_visible_devices": "7,7"}
+    with pytest.raises(ValueError, match="CUDA_VISIBLE_DEVICES"):
+        devices.resolve_runtime_device(runtime)
+
+
+def test_8bit_full_optimizer_needs_cuda_and_optional_package():
+    assert devices.full_optimizer("cuda:1", True) == "adamw8bit"
+    assert devices.full_optimizer("cuda:1", False) == "adamw"
+    assert devices.full_optimizer("mps", True) == "adamw"
+    assert devices.full_optimizer("cpu", True) == "adamw"
+
+
+def test_dependency_check_inherits_visible_gpus(monkeypatch):
+    from serve import server
+    import toolkit_server
+
+    for worker in (server, toolkit_server):
+        monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+        assert "CUDA_VISIBLE_DEVICES" not in worker.child_env({"cuda_visible_devices": ""})
+        monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,2")
+        assert worker.child_env({"cuda_visible_devices": ""})["CUDA_VISIBLE_DEVICES"] == "0,2"
+        assert worker.child_env({"cuda_visible_devices": "3"})["CUDA_VISIBLE_DEVICES"] == "3"

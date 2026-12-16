@@ -1,10 +1,10 @@
 # -*- coding: utf-8 -*-
 """DataMark 命令行入口（``python -m datamark.cli`` / ``datamark``）。
 
-子命令与书稿 2.5 的四段式一一对应::
+常用子命令::
 
     datamark run    --config examples/canary.json --method canary_memory --out runs/canary
-    datamark init   --out work/fugu              # 2.5.1 准备目录与密钥
+    datamark init   --out work/fugu              # 准备目录与密钥
     datamark embed  --config configs/fugu_sim.json [--fraction 0.25] [--out work/fugu/wm]
     datamark fit    --config configs/fugu_sim.json [--mode sim|hf|api] [--out ...]
     datamark audit  --config configs/fugu_sim.json [--fpr 0.01] [--methods all] [--out ...]

@@ -113,16 +113,14 @@ def _run_params(params: dict[str, Any], common: dict[str, Any],
 def _check_dependencies(finetune: str) -> str | None:
     """适配器进程自身就在目标环境里，直接 import 检查依赖。"""
     missing = []
-    for name in ("torch", "transformers", "tokenizers"):
+    packages = ["torch", "transformers", "tokenizers"]
+    if finetune == "lora":
+        packages.append("peft")
+    for name in packages:
         try:
             __import__(name)
         except ImportError:
             missing.append(name)
-    extra = "peft" if finetune == "lora" else "bitsandbytes"
-    try:
-        __import__(extra)
-    except ImportError:
-        missing.append(extra)
     if missing:
         return ("运行环境缺少依赖：" + "、".join(missing) +
                 "；请按 toolkit/requirements-deploy.txt 在 datamark 环境安装")

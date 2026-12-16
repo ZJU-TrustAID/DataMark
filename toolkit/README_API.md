@@ -23,7 +23,7 @@ from datamark.detector import WatermarkDetector
 
 base_model = "Qwen/Qwen2.5-0.5B-Instruct"
 
-embedder = WatermarkEmbedder(method="canary_memory", model=base_model, device="cuda")
+embedder = WatermarkEmbedder(method="canary_memory", model=base_model, device="auto")
 embedded = embedder.embed_watermark(
     dataset="toolkit/data/fugu_corpus.jsonl",
     fraction=0.5,
@@ -33,7 +33,8 @@ embedded = embedder.embed_watermark(
 dataset_dir = embedded.save_dataset("work/api-example/train-data")
 manifest_path = embedded.save_manifest("work/api-example/private/manifest.json")
 
-trainer = WatermarkTrainer(model=base_model, device="cuda", finetune="lora")
+trainer = WatermarkTrainer(model=base_model, device="auto", finetune="lora",
+                           lora_r=32, lora_alpha=64)
 trained = trainer.train(
     dataset=dataset_dir,  # 也可以直接传 embedded.dataset
     output_dir="work/api-example/suspect",
@@ -46,7 +47,7 @@ trained = trainer.train(
 )
 print(trained.checkpoint, trained.stats["steps"])
 
-detector = WatermarkDetector(model=trained.checkpoint, device="cuda")
+detector = WatermarkDetector(model=trained.checkpoint, device="auto")
 report = detector.detect(manifest=manifest_path, alpha=0.01)
 print(report.decision, report.p_value)
 report.save_json("work/api-example/report.json")
@@ -56,13 +57,15 @@ report.save_json("work/api-example/report.json")
 
 ## 方法与参数
 
+点击方法名称查看用法和检测分数的含义。
+
 | 方法 ID | 嵌入阶段的模型 | `method_options` |
 | --- | --- | --- |
-| `canary_memory` 内容记忆型 | 生成 trap 的模型 | `trap_tokens`、`repeats`、`n_null_traps` |
-| `version_pair` 版本对照型 | 生成公开及私藏改写的模型 | `private_versions`、`max_new_tokens`、`gamma`、`delta`、`window_k`、`n_null_pairs` |
-| `fictitious_knowledge` 语义知识型 | 从随包素材库取样，可省略模型 | `n_entities`、`n_attributes`、`bank_path` |
-| `token_statistics` 分布统计型 | 生成 KGW 改写的模型 | `gamma`、`delta`、`window_k`、`max_new_tokens`、`detect_max_input_tokens`、`max_length` |
-| `trigger_behavior` 触发行为型 | 默认用固定文本提示，可省略模型。启用 `use_chat_template=True` 时需要模型 | `n_verify_docs` |
+| `canary_memory` [内容记忆型](../docs/canary_memory.md) | 生成 trap 的模型 | `trap_tokens`、`repeats`、`n_null_traps` |
+| `version_pair` [版本对照型](../docs/version_pair.md) | 生成公开及私藏改写的模型 | `private_versions`、`max_new_tokens`、`gamma`、`delta`、`window_k`、`n_null_pairs` |
+| `fictitious_knowledge` [语义知识型](../docs/fictitious_knowledge.md) | 从随包素材库取样，可省略模型 | `n_entities`、`n_attributes`、`bank_path` |
+| `token_statistics` [分布统计型](../docs/token_statistics.md) | 生成 KGW 改写的模型 | `gamma`、`delta`、`window_k`、`max_new_tokens`、`detect_max_input_tokens`、`max_length` |
+| `trigger_behavior` [触发行为型](../docs/trigger_behavior.md) | 默认用固定文本提示，可省略模型。启用 `use_chat_template=True` 时需要模型 | `n_verify_docs` |
 
 - `fraction=0` 表示负对照。语义知识型和触发行为型按各自的混合规则新增训练样本。清单中的 `requested_fraction` 和 `actual_fraction` 分别记录请求比例及实际比例。
 - `seed` 控制抽样和模型生成的随机种子。每次嵌入默认生成独立的随机密钥。复现实验时给 `embed_watermark(key=...)` 传入同一串 64 位小写十六进制密钥，并固定模型、数据、种子和参数。

@@ -13,7 +13,7 @@
     "kind": "hf",
     "name": "Qwen/Qwen2.5-0.5B-Instruct",
     "device": "auto",
-    "dtype": "bfloat16",
+    "dtype": "auto",
     "hf_home": "../toolkit/work/hf_cache",
     "local_files_only": false,
     "use_chat_template": false,

@@ -22,7 +22,7 @@ from pathlib import Path
 
 from ..config import resolve_path
 from ..corpus import read_jsonl
-from ..devices import resolve_runtime_device
+from ..devices import full_optimizer, resolve_runtime_device
 from ..keyring import load_or_create_key
 from ..model_paths import repo_parts, resolve_for_run
 from .lm import TrainableLM
@@ -215,6 +215,10 @@ class RealExperiment:
             if role.get("dtype") == "auto":
                 device = role.get("device", model_cfg.get("device", "cpu"))
                 role["dtype"] = "bfloat16" if device.startswith("cuda") else "float32"
+        if reading and model_cfg.get("finetune") != "full":
+            model_cfg["finetune"] = "full"
+            model_cfg["optimizer"] = full_optimizer(model_cfg.get("device", "cpu"))
+            log("分布统计型使用全参数微调。")
         if out_dir:
             out = Path(out_dir)
             out.mkdir(parents=True, exist_ok=True)
@@ -295,6 +299,8 @@ class RealExperiment:
             log(f"开始微调：{common['epochs']} 轮，batch size={common['batch_size']}。")
             stats_train = train_model(lm, list(train_texts) if reading else train_texts,
                                       auxiliary_pairs, training_protocol, **common)
+            if stats_train.get("steps") == 0:
+                raise ValueError("没有执行训练步骤，请检查分词后的样本长度和训练轮数。")
             log(f"微调完成：{stats_train.get('steps', 0)} steps，"
                 f"最终 loss={stats_train.get('final_loss')}。")
             alpha = float(self.config.get("audit", {}).get("fpr", 0.01))

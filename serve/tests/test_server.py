@@ -97,7 +97,7 @@ def test_normalize_token_statistics_forces_full():
         method="token_statistics")
     assert runtime["model"]["finetune"] == "full"
     assert "全参数微调" in runtime["note"]
-    assert runtime["model"]["optimizer"] == "adamw8bit"
+    assert runtime["model"]["optimizer"] == "adamw"
 
 
 # ------------------------------------------------------------ build_config

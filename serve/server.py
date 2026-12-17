@@ -88,7 +88,7 @@ from toolkit_server import (OVERRIDES, COMMON, SEMANTIC_LIMITS, check_runtime,
                             parse_training_overrides, apply_training_overrides)  # noqa: E402
 from worker_lifecycle import spawn_worker, terminate_worker  # noqa: E402
 from datamark import release_metadata
-from update_server import VERSION as COMPONENT_VERSION, error_status, loopback_origin_ok, run_update, schedule_restart  # noqa: E402
+from update_server import VERSION as COMPONENT_VERSION, error_status, run_update, schedule_restart  # noqa: E402
 
 BASE_CONFIG = TOOLKIT / "configs" / "real_qwen35.json"
 RADIO_CONFIG = TOOLKIT / "configs" / "real_qwen35_radio.json"
@@ -1061,7 +1061,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def _update(self) -> None:
-        if self.headers.get("X-TrustLLM-Update") != "1" or not (loopback_origin_ok(self.headers.get("Origin", "")) or release_metadata.trusted_origin(self.headers.get("Origin"))):
+        if self.headers.get("X-TrustLLM-Update") != "1" or not release_metadata.update_origin_ok(self.headers.get("Origin"), self.headers.get("Host")):
             self._json(403, {"error": "不接受跨站更新请求"})
             return
         try:

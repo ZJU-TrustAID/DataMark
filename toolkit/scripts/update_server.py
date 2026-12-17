@@ -9,7 +9,6 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 UPDATE_SCRIPT = REPO_ROOT / "scripts" / "one_click_update.py"
@@ -18,13 +17,6 @@ try:
     VERSION = json.loads((REPO_ROOT / "versions.json").read_text(encoding="utf-8"))["datamark"]
 except (OSError, ValueError, KeyError):
     VERSION = ""
-
-
-def loopback_origin_ok(origin: str) -> bool:
-    if not origin:
-        return True
-    parsed = urlsplit(origin)
-    return parsed.scheme in ("http", "https") and parsed.hostname in ("127.0.0.1", "localhost")
 
 
 def run_update(install_id: str) -> dict:

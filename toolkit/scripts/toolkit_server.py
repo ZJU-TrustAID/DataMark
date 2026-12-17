@@ -35,7 +35,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from worker_lifecycle import spawn_worker, terminate_worker
-from update_server import VERSION as COMPONENT_VERSION, error_status, loopback_origin_ok, run_update, schedule_restart
+from update_server import VERSION as COMPONENT_VERSION, error_status, run_update, schedule_restart
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -645,7 +645,7 @@ class Handler(BaseHTTPRequestHandler):
         self._json(404, {"error": "not found"})
 
     def _update(self) -> None:
-        if self.headers.get("X-TrustLLM-Update") != "1" or not (loopback_origin_ok(self.headers.get("Origin", "")) or release_metadata.trusted_origin(self.headers.get("Origin"))):
+        if self.headers.get("X-TrustLLM-Update") != "1" or not release_metadata.update_origin_ok(self.headers.get("Origin"), self.headers.get("Host")):
             self._json(403, {"error": "不接受跨站更新请求"})
             return
         try:

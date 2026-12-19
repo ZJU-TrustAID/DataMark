@@ -7,6 +7,12 @@
   root.dataset.presetBound = 'true';
   const S = { data: null, methodId: null, condId: 'strong', sample: 0, request: 0 };
   const $id = (id) => root.querySelector('[data-view="' + id + '"]');
+  const storageKey = 'datamark.preset.v1';
+  function saveSelection() {
+    const { methodId, condId, sample } = S;
+    const datasetId = S.data.meta.dataset_id || 'builtin';
+    try { localStorage.setItem(storageKey, JSON.stringify({ datasetId, methodId, condId, sample })); } catch {}
+  }
   const fmt = (x, d = 2) => (x === null || x === undefined || Number.isNaN(Number(x))) ? '—' : Number(x).toFixed(d);
   const LEGACY_DETECTION_ALPHA = 0.01;
   const TRAINING_LABELS = new Set(['训练样本数', '训练轮数', '学习率', '最大序列长度', '批大小', '梯度累积步数']);
@@ -190,6 +196,7 @@
   }
   function renderMaterial(c) {
     const rows = materialRows(c); S.sample = rows.length ? S.sample % rows.length : 0;
+    saveSelection();
     const row = rows[S.sample];
     const archive = c.material_examples?.[S.sample];
     const sample = row ? DataMarkResults.renderMaterialSample(S.methodId, row, c.evidence, archiveLabel, archive) : '';
@@ -231,6 +238,7 @@
     $id('training-settings').innerHTML = describe(training);
     $id('training').hidden = !training.length;
     if (c?.status === 'pending' || !c?.evidence) {
+      saveSelection();
       clearResult(t('此实验待更新。回放结果将在该实验完成后发布。', 'This replay will be published when the experiment finishes.'));
       return;
     }
@@ -245,7 +253,7 @@
   }
   $id('previous').addEventListener('click', () => { if (!S.data) return; const { c } = current(); const n = materialRows(c).length; if (n) { S.sample = (S.sample + n - 1) % n; renderMaterial(c); } });
   $id('next').addEventListener('click', () => { if (!S.data) return; const { c } = current(); const n = materialRows(c).length; if (n) { S.sample = (S.sample + 1) % n; renderMaterial(c); } });
-  async function loadData(datasetId, fallBackToBuiltin = false) {
+  async function loadData(datasetId, fallBackToBuiltin = false, saved = null) {
     const request = ++S.request;
     S.data = null;
     S.sample = 0;
@@ -267,6 +275,13 @@
       if (!Array.isArray(data.meta?.conditions) || !data.meta.conditions.length || !Object.keys(data.methods || {}).length ||
           (data.meta.dataset_id || 'builtin') !== datasetId) throw new Error(t('实验快照格式不完整', 'Invalid experiment snapshot'));
       S.data = data;
+      if (saved && Object.hasOwn(data.methods, saved.methodId)) {
+        S.methodId = saved.methodId;
+        if (data.meta.conditions.some(cond => cond.id === saved.condId)) {
+          S.condId = saved.condId;
+          if (Number.isSafeInteger(saved.sample) && saved.sample >= 0) S.sample = saved.sample;
+        }
+      }
       if (!data.methods[S.methodId]) S.methodId = data.methods.canary_memory ? 'canary_memory' : Object.keys(data.methods)[0];
       if (!data.meta.conditions.some((cond) => cond.id === S.condId)) S.condId = data.meta.conditions[0].id;
       renderMethods(); renderConditions(); renderAll();
@@ -282,7 +297,22 @@
   }
 
   const defaultDataset = DM.en ? englishDataset : 'builtin';
-  $id('dataset-select').value = defaultDataset;
+  let saved = null;
+  try {
+    const url = new URL(location.href);
+    if (url.searchParams.get('reset') === '1') {
+      url.searchParams.delete('reset');
+      history.replaceState(null, '', url);
+      localStorage.removeItem(storageKey);
+    } else {
+      saved = JSON.parse(localStorage.getItem(storageKey));
+    }
+  } catch {}
+  const select = $id('dataset-select');
+  select.value = defaultDataset;
+  if (saved && Array.from(select.options).some(option => option.value === saved.datasetId)) {
+    select.value = saved.datasetId;
+  } else saved = null;
   $id('dataset-select').addEventListener('change', (event) => loadData(event.target.value));
-  loadData(defaultDataset, DM.en);
+  loadData(select.value, select.value !== 'builtin', saved);
 })();

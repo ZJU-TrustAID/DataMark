@@ -9,7 +9,9 @@ DataMark accompanies Chapter 2, *Data Copyright Protection*, in *Trustworthy Lar
 
 ## Installation
 
-In [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM), select DataMark and click **Start** to clone and install the package. For standalone use, clone the repository first:
+**With [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM):** On the overview page, select a local model directory or choose Hugging Face and enter a repository ID such as `Qwen/Qwen2.5-0.5B-Instruct`. DataMark does not support API-only models. Open DataMark and click **Start** if it does not start automatically. Hub fetches the code and installs the dependencies. Hub checks the model setting even for preset replay, but replay itself does not download or load model weights.
+
+**Standalone:** Clone the repository first:
 
 ```bash
 git clone https://github.com/ZJU-TrustAID/DataMark.git
@@ -102,6 +104,8 @@ If port 8765 is in use (for example, by HalluLLM), run `python web_demo/server.p
 ## Troubleshooting
 
 If an existing `datamark` environment reports `No module named pip`, run `conda install -n datamark pip -y`, activate the environment and retry the installation. `bash setup.sh` checks for pip and installs it if needed.
+
+If the first experiment stalls during download, stop it and use a complete local model directory (configuration, tokenizer and weights). Select the local directory under **Live Model → Environment Configuration** in the workbench, or set `model.name` in the CLI experiment configuration to its absolute path. To browse examples without downloading weights, use preset replay.
 
 If Hub cannot find `bash` on Windows, follow the standalone installation steps inside the Hub root directory. In the DataMark directory, activate `datamark` and run `python web_demo/server.py --port 8785`. Then click **Start** in Hub to connect to the running workbench. Use the chapter port configured in Hub if you changed it.
 

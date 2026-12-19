@@ -9,7 +9,9 @@ DataMark 是《可信大模型 · 模型篇》第二章“数据版权保护”�
 
 ## 工具包安装
 
-在 [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM) 中选择 DataMark 并点击“启动”，Hub 会自动获取代码并安装依赖。单独使用时，先克隆仓库：
+**通过 [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM) 使用**：先在总览页选择本地模型目录，或选择 Hugging Face 并填写仓库 ID（如 `Qwen/Qwen2.5-0.5B-Instruct`）。DataMark 不支持 API 模型源。进入 DataMark，若未自动启动，点击“启动”。Hub 会获取代码并安装依赖。即使只看预设回放，Hub 也会检查模型配置，但回放本身不下载或加载权重。
+
+**独立使用**：先克隆仓库，再根据需要选择预设回放或真实实验。
 
 ```bash
 git clone https://github.com/ZJU-TrustAID/DataMark.git
@@ -102,6 +104,8 @@ python web_demo/server.py --port 8765
 ## 安装问题
 
 若已有 `datamark` 环境提示 `No module named pip`，执行 `conda install -n datamark pip -y`，再激活该环境并重试安装。`bash setup.sh` 会自动检查并补装 pip。
+
+若首次实验的下载进度长时间不变，可停止实验，改用已下载完整的模型目录（包含配置、分词器和权重）。在工作台的“实时模型 → 环境配置”中选择本地目录；命令行则将实验配置中的 `model.name` 改为该目录的绝对路径。只想浏览示例时，直接使用预设回放即可。
 
 Windows 上若 Hub 在创建环境时提示找不到 `bash`，可按上面的命令行步骤在 Hub 根目录下安装 DataMark。在 `datamark` 环境中进入 DataMark 目录，运行 `python web_demo/server.py --port 8785`，再回到 Hub 点击“启动”。Hub 会连接已运行的实验台。若配置了自定义端口，请使用该端口。
 

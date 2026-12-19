@@ -1377,6 +1377,8 @@ def main(*, standalone_port: int | None = None) -> int:
         except OSError as exc:
             if exc.errno != errno.EADDRINUSE or candidate == ports[-1]:
                 print(f"[datamark] 端口 {host}:{candidate} 无法绑定（{exc}）")
+                if exc.errno == errno.EADDRINUSE and not args.config:
+                    print("[datamark] 请用 --port 指定空闲端口，或加 --next-available-port 自动尝试后续端口。")
                 return 1
     print(f"[datamark] 服务已启动：http://{host}:{port}/")
     print(f"[datamark] 模型默认值：{HUB_CFG['model']}（{HUB_CFG['device']} / {HUB_CFG['dtype']}）")

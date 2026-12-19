@@ -118,17 +118,22 @@ PY
 
 echo ">>> conda: ${CONDA_BIN}"
 echo ">>> 目标环境: ${ENV_NAME}（${ENV_PREFIX}）"
+# Use the resolved prefix throughout, even if another conda has a namesake.
+CONDA_RUN=("${CONDA_BIN}" run --no-capture-output -p "${ENV_PREFIX}")
 if [[ -d "${ENV_PREFIX}/conda-meta" ]]; then
   echo ">>> 环境已存在，跳过创建；按依赖清单补装，不主动升级已满足的依赖"
+  # Some conda channels do not include pip with Python. install_torch.py
+  # already needs pip, so repair a Python-only environment before running it.
+  if ! "${CONDA_RUN[@]}" python -I -m pip --version >/dev/null 2>&1; then
+    echo ">>> 目标环境的 pip 不可用，使用 conda 补装"
+    "${CONDA_BIN}" install --prefix "${ENV_PREFIX}" pip -y
+  fi
 else
   echo ">>> 创建环境（Python ${PYTHON_VERSION} + pip）"
   echo "[hub-stage] 3"
   "${CONDA_BIN}" create --prefix "${ENV_PREFIX}" "python=${PYTHON_VERSION}" pip -y
 fi
 
-# Resolve once, then use an explicit prefix for every command: a second conda
-# installation with the same environment name cannot change the destination.
-CONDA_RUN=("${CONDA_BIN}" run --no-capture-output -p "${ENV_PREFIX}")
 echo "[hub-stage] 4"
 if ! "${CONDA_RUN[@]}" python -I "${TOOLKIT_DIR}/scripts/install_torch.py"; then
   echo "错误：请核对设备、驱动和 PyTorch 下载源。可用 HUB_TORCH_VERSION 与 HUB_TORCH_INDEX_URL 手动选用匹配的构建，再运行 bash setup.sh。" >&2
@@ -139,11 +144,12 @@ echo ">>> 安装 DataMark 部署依赖"
 echo ">>> 安装本地 DataMark 工具包"
 "${CONDA_RUN[@]}" python -I -m pip install --disable-pip-version-check --no-input -e "${PROJECT_DIR}"
 
-CHECK_ARGS=()
+# Bash 3.2 (macOS) treats an empty array as unbound under set -u.
+CHECK_ARGS=("${TOOLKIT_DIR}/scripts/check_environment.py")
 if [[ "${HUB_CHECK_CUDA:-0}" == 1 ]]; then
   CHECK_ARGS+=(--check-cuda)
 fi
 echo "[hub-stage] 5"
 echo ">>> 自检：核心依赖、DataMark 与 pip check"
-"${CONDA_RUN[@]}" python -I "${TOOLKIT_DIR}/scripts/check_environment.py" "${CHECK_ARGS[@]}"
+"${CONDA_RUN[@]}" python -I "${CHECK_ARGS[@]}"
 echo ">>> 完成：${ENV_NAME} 已就绪；模型由运行时的 Hub 配置指定，安装阶段不下载模型。"

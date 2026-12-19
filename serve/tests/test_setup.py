@@ -66,6 +66,11 @@ elif args and args[0] == "create":
     if str(prefix) not in state["envs"]:
         state["envs"].append(str(prefix))
     save()
+elif args[:1] == ["install"]:
+    if args[1:] != ["--prefix", state["envs"][0], "pip", "-y"]:
+        raise SystemExit("Expected pip installation in the selected prefix")
+    state["no_pip"] = False
+    save()
 elif args and args[0] == "run":
     flag = "--prefix" if "--prefix" in args else "-p"
     if flag not in args:
@@ -83,6 +88,8 @@ elif args and args[0] == "run":
     if command[:1] == ["-I"]:
         command = command[1:]
     pip = command[:2] == ["-m", "pip"]
+    if pip and state.get("no_pip"):
+        raise SystemExit("No module named pip")
     if pip and state.get("fail") == "pip":
         print("FAKE_PIP_FAILED", file=sys.stderr)
         raise SystemExit(72)
@@ -152,6 +159,8 @@ def run_setup(fake, *, env=None):
 
 def assert_success(result):
     assert result.returncode == 0, result.stdout + result.stderr
+    # Bash 3.2 can exit with status 0 after a nounset error in a trapped script.
+    assert "已就绪" in result.stdout, result.stdout + result.stderr
 
 
 def test_missing_environment_is_created_once_and_prefix_is_reused(tmp_path):
@@ -163,19 +172,31 @@ def test_missing_environment_is_created_once_and_prefix_is_reused(tmp_path):
     assert len(creates) == 1
     assert str(fake.prefix) in creates[0]
     assert any(arg.startswith("python=3.11") for arg in creates[0])
+    assert "pip" in creates[0]
     runs = [args for args in calls if args[:1] == ["run"]]
     assert runs
     assert all(str(fake.prefix) in args and "-n" not in args for args in runs)
     assert all("-I" in args for args in runs)
     assert any(args[-2:] == ["-e", str(CHAPTER)] for args in runs)
+    checks = [args for args in runs if args[-1].endswith("/scripts/check_environment.py")]
+    assert len(checks) == 2
     assert json.loads(fake.state_path.read_text())["envs"] == [str(fake.prefix)]
 
 
 def test_existing_environment_is_not_recreated(tmp_path):
     fake = FakeConda(tmp_path / "conda", existing=True)
     assert_success(run_setup(fake))
-    assert not any(args[:1] == ["create"] for args in fake.calls())
+    assert not any(args[0] in {"create", "install"} for args in fake.calls())
     assert any("pip" in args and "install" in args for args in fake.calls())
+
+
+def test_existing_python_only_environment_gets_pip_once(tmp_path):
+    fake = FakeConda(tmp_path / "conda", existing=True)
+    fake.state_path.write_text(json.dumps({"envs": [str(fake.prefix)], "no_pip": True}))
+    assert_success(run_setup(fake))
+    assert_success(run_setup(fake))
+    installs = [args for args in fake.calls() if args[0] in {"create", "install"}]
+    assert installs == [["install", "--prefix", str(fake.prefix), "pip", "-y"]]
 
 
 def test_explicit_conda_binary_has_priority(tmp_path):

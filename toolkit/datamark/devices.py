@@ -69,12 +69,15 @@ def device_inventory(visible_devices: str | None = None, *, backend: str | None 
     override = (visible_devices or "").strip()
     mask = (override or os.environ.get("CUDA_VISIBLE_DEVICES", "")).strip()
     masked = bool(override) or "CUDA_VISIBLE_DEVICES" in os.environ
+    if masked and mask in {"", "-1"}:
+        # Hiding CUDA devices must not hide Apple MPS or expose physical GPUs.
+        mps = sys.platform == "darwin" and (backend or torch_backend(override)) == "mps"
+        return {"gpus": [], "auto_device": "mps" if mps else "cpu",
+                "cuda_visible_devices": mask, "mps": mps}
     physical = query_gpus()
-    if masked and mask in {"", "-1"} and sys.platform != "darwin":
-        return {"gpus": [], "auto_device": "cpu", "cuda_visible_devices": mask, "mps": False}
-    if masked and mask not in {'', '-1'}:
+    if masked:
         chosen = []
-        for item in mask.split(",") if mask else []:
+        for item in mask.split(","):
             item = item.strip()
             match = next((gpu for gpu in physical
                           if str(gpu["physical_index"]) == item

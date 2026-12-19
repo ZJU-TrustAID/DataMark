@@ -1,6 +1,7 @@
 """Worker lifecycle contracts: real subprocesses, no model or GPU required."""
 from __future__ import annotations
 
+import errno
 import json
 import importlib
 import os
@@ -18,6 +19,18 @@ import pytest
 
 from serve import server as srv
 from worker_lifecycle import spawn_worker, terminate_worker
+
+
+def test_standalone_port_conflict_suggests_explicit_retry(monkeypatch, capsys):
+    def occupied(*args):
+        raise OSError(errno.EADDRINUSE, "Address already in use")
+
+    monkeypatch.setattr(srv, "HUB_CFG", srv.HUB_CFG)
+    monkeypatch.setattr(srv, "ThreadingHTTPServer", occupied)
+    monkeypatch.setattr(sys, "argv", ["server.py", "--port", "8765"])
+    assert srv.main(standalone_port=8765) == 1
+    output = capsys.readouterr().out
+    assert "8765" in output and "--next-available-port" in output
 
 
 @pytest.fixture()

@@ -9,12 +9,19 @@ DataMark accompanies Chapter 2, *Data Copyright Protection*, in *Trustworthy Lar
 
 ## Installation
 
-In [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM), select DataMark and click **Start** to clone and install the package. For a standalone installation, set up Conda and run the following commands.
+In [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM), select DataMark and click **Start** to clone and install the package. For standalone use, clone the repository first:
 
 ```bash
 git clone https://github.com/ZJU-TrustAID/DataMark.git
 cd DataMark
-conda create -n datamark python=3.11 -y
+```
+
+**Preset replay only:** With Python 3.9 or later, run `python3 web_demo/server.py` from the repository root and open the [English workbench](http://127.0.0.1:8765/?lang=en). The recorded experiments are included. No Conda, PyTorch or model weights are needed. Press `Ctrl+C` to stop the server.
+
+**Live experiments:** Install Conda and run the commands below. If the replay server is running, stop it first and restart the workbench with Python from the new environment.
+
+```bash
+conda create -n datamark python=3.11 pip -y
 conda activate datamark
 python -m pip install -e ".[real]"
 ```
@@ -77,6 +84,8 @@ From the DataMark directory, run the following command and open the [workbench](
 python web_demo/server.py --port 8765
 ```
 
+If port 8765 is in use (for example, by HalluLLM), run `python web_demo/server.py --port 8764` or add `--next-available-port` to try subsequent ports. Open the address printed in the terminal.
+
 - **Preset replay** shows experiments on Anchovy Observations, *Romance of the Three Kingdoms* and *Pride and Prejudice*. Switch between injection levels to compare the training texts and detection results.
 - **Live model** lets you select or upload a [dataset](DATASET_FORMAT.md), configure the model and training settings, and run an experiment. Follow the log and inspect the results after detection.
 
@@ -91,6 +100,8 @@ python web_demo/server.py --port 8765
 | [Trigger behavior](docs/trigger_behavior.md) | `trigger_behavior` | Yes rates with and without a trigger |
 
 ## Troubleshooting
+
+If an existing `datamark` environment reports `No module named pip`, run `conda install -n datamark pip -y`, activate the environment and retry the installation. `bash setup.sh` checks for pip and installs it if needed.
 
 If Hub cannot find `bash` on Windows, follow the standalone installation steps inside the Hub root directory. In the DataMark directory, activate `datamark` and run `python web_demo/server.py --port 8785`. Then click **Start** in Hub to connect to the running workbench. Use the chapter port configured in Hub if you changed it.
 

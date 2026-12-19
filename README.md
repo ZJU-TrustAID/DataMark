@@ -9,12 +9,19 @@ DataMark 是《可信大模型 · 模型篇》第二章“数据版权保护”�
 
 ## 工具包安装
 
-在 [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM) 中选择 DataMark 并点击“启动”，Hub 会自动获取代码并安装依赖。单独使用时，安装 Conda 后运行以下命令。
+在 [TrustLLM Hub](https://github.com/ZJU-TrustAID/TrustLLM) 中选择 DataMark 并点击“启动”，Hub 会自动获取代码并安装依赖。单独使用时，先克隆仓库：
 
 ```bash
 git clone https://github.com/ZJU-TrustAID/DataMark.git
 cd DataMark
-conda create -n datamark python=3.11 -y
+```
+
+**只看预设回放**：在仓库根目录用 Python 3.9 或更高版本运行 `python3 web_demo/server.py`，打开[中文工作台](http://127.0.0.1:8765/?lang=zh)。预设数据随仓库提供，无需 Conda、PyTorch 或模型权重。按 `Ctrl+C` 停止服务。
+
+**运行真实实验**：安装 Conda 后执行以下命令。若之前已启动回放服务，请先停止它，再用新环境中的 Python 启动工作台。
+
+```bash
+conda create -n datamark python=3.11 pip -y
 conda activate datamark
 python -m pip install -e ".[real]"
 ```
@@ -77,6 +84,8 @@ print(report.score, report.p_value, report.decision)
 python web_demo/server.py --port 8765
 ```
 
+如果 8765 已被占用（例如同时运行了 HalluLLM），可改用 `python web_demo/server.py --port 8764`，或加 `--next-available-port` 自动尝试后续端口。请打开终端打印的实际地址。
+
 - **预设回放**提供凤尾鱼观测集、《三国演义》和《傲慢与偏见》的实验结果，可以切换注入条件，比较训练文本和检测证据。
 - **实时模型**可以选择或上传[数据集](DATASET_FORMAT.md)、配置模型和训练参数。点击“开始实验”后，在“输出日志”中查看进度，在“输出结果”中查看检测结果。
 
@@ -91,6 +100,8 @@ python web_demo/server.py --port 8765
 | [触发行为型](docs/trigger_behavior.md) | `trigger_behavior` | 触发组与对照组的 Yes 回答率 |
 
 ## 安装问题
+
+若已有 `datamark` 环境提示 `No module named pip`，执行 `conda install -n datamark pip -y`，再激活该环境并重试安装。`bash setup.sh` 会自动检查并补装 pip。
 
 Windows 上若 Hub 在创建环境时提示找不到 `bash`，可按上面的命令行步骤在 Hub 根目录下安装 DataMark。在 `datamark` 环境中进入 DataMark 目录，运行 `python web_demo/server.py --port 8785`，再回到 Hub 点击“启动”。Hub 会连接已运行的实验台。若配置了自定义端口，请使用该端口。
 

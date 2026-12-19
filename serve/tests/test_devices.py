@@ -54,6 +54,18 @@ def test_inherited_mask_and_uuid_mask_are_respected(inventory, monkeypatch):
     assert devices.device_inventory()["auto_device"] == "cpu"  # Explicitly hidden by parent.
 
 
+@pytest.mark.parametrize("mask", ["", "-1"])
+@pytest.mark.parametrize("backend,expected", [("cuda", "cpu"), ("cpu", "cpu"), ("mps", "mps")])
+def test_macos_cuda_mask_keeps_only_non_cuda_backends(inventory, monkeypatch, mask, backend, expected):
+    monkeypatch.setattr(devices.sys, "platform", "darwin")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", mask)
+    monkeypatch.setattr(devices, "torch_backend", lambda _: backend)
+    for info in (devices.device_inventory(), devices.device_inventory(backend=backend)):
+        assert info["gpus"] == []
+        assert info["auto_device"] == expected
+        assert info["mps"] is (expected == "mps")
+
+
 def test_invalid_or_duplicate_mask_never_invents_a_worker_ordinal(inventory):
     assert devices.device_inventory("7,99,2")["auto_device"] is None
     assert devices.device_inventory("7,7,2")["auto_device"] is None

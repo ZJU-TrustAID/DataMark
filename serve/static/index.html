@@ -155,6 +155,8 @@ const DM = (() => {
     <section class="card rd-panel panel-environment" data-text-aria-label="runtime.title">
       <details class="runtime" id="runtime-card">
         <summary><span class="panel-title rd-panel-title"><span class="tab-no">02</span><span data-text="runtime.title"></span></span></summary>
+        <button type="button" id="refresh-gpus"></button>
+        <div id="device-status" role="status" hidden></div>
         <div class="environment-body">
           <div class="runtime-fields" id="env-model-fields"></div>
           <div class="runtime-model">

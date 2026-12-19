@@ -240,7 +240,9 @@ function renderRuntime() {
     textField('e-lora-alpha', 'LoRA alpha', model.lora_alpha, liveText('仅 LoRA 生效', 'Applies to LoRA')) +
     checkField('e-gc', liveText('梯度检查点', 'Gradient checkpointing'), model.gradient_checkpointing);
   $id('e-finetune').addEventListener('change', toggleLora);
-  $id('e-cuda').addEventListener('change', refreshDevices);
+  $id('refresh-gpus').textContent = liveText('刷新', 'Refresh');
+  $id('refresh-gpus').addEventListener('click', () => refreshDevices(true));
+  $id('e-cuda').addEventListener('change', () => refreshDevices());
   $id('e-device').addEventListener('change', () => {
     if (['cpu', 'mps'].includes($id('e-device').value)) $id('e-dtype').value = 'float32';
   });
@@ -336,11 +338,20 @@ function updateRewriteModel() {
   refreshSnapshotHint('e-rewrite', $id('e-rewrite-hf').value.trim(), remote);
 }
 
-async function refreshDevices() {
+let deviceRequest = 0;
+async function refreshDevices(manual = false) {
   if (!$id('e-device')) return;
+  const request = ++deviceRequest;
+  const button = $id('refresh-gpus'), status = $id('device-status');
+  button.disabled = true;
+  status.hidden = true;
   try {
     const visibility = $id('e-cuda')?.value.trim();
-    const data = await requestJson('api/devices' + (visibility ? '?cuda_visible_devices=' + encodeURIComponent(visibility) : ''));
+    const data = await requestJson('api/devices' + (visibility ? '?cuda_visible_devices=' + encodeURIComponent(visibility) : ''), {
+      cache: 'no-store', signal: manual ? AbortSignal.timeout(35000) : undefined,
+    });
+    if (request !== deviceRequest) return;
+    if (!Array.isArray(data.gpus) || data.warning === 'probe_failed') throw new Error();
     const selected = $id('e-device').value || 'auto';
     const devices = data.gpus || [];
     let label = devices.length ? liveText('自动选择最空闲 GPU', 'Auto GPU (most free memory)') + ' · ' + data.auto_device
@@ -351,10 +362,20 @@ async function refreshDevices() {
     for (const gpu of devices) {
       options.push([gpu.device || 'cuda:' + gpu.index, 'GPU ' + gpu.index + liveText(' · 空闲 ', ' · Free ') + number(Number(gpu.memory_free_mb) / 1024, 1) + ' GiB']);
     }
-    if (!devices.length && selected === 'auto') $id('e-dtype').value = 'float32';
-    if (!options.some(([value]) => value === selected)) options.splice(1, 0, [selected, selected]);
+    if (!manual && !devices.length && selected === 'auto') $id('e-dtype').value = 'float32';
+    if (!options.some(([value]) => value === selected)) {
+      options.splice(1, 0, [selected, selected]);
+      status.textContent = liveText('当前所选设备不可用。', 'Selected device unavailable.');
+      status.hidden = false;
+    }
     $id('e-device').innerHTML = selectOptions(selected, options);
-  } catch (_) { /* Explicit devices and the default auto remain available when telemetry is unavailable. */ }
+  } catch (_) {
+    if (request !== deviceRequest) return;
+    status.textContent = liveText('刷新失败，请重试。', 'Refresh failed. Try again.');
+    status.hidden = false;
+  } finally {
+    if (request === deviceRequest) button.disabled = false;
+  }
 }
 
 function toggleLora() {

@@ -135,6 +135,13 @@ h3 { margin: 0 0 8px; font-size: 13.5px; font-weight: 600; }
 .model-overview { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 16px; }
 .info { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.7; overflow-wrap: anywhere; }
 .info b { color: var(--deep-2); }
+#runtime-card { position: relative; }
+#runtime-card[open] > summary { padding-right: 62px; }
+#runtime-card[open] > summary::after { margin-left: 0; }
+#refresh-gpus { position: absolute; top: 14px; right: 16px; background: transparent; color: var(--green); border: 0; padding: 3px 0; font-size: 12px; cursor: pointer; }
+#refresh-gpus:hover:not(:disabled) { text-decoration: underline; }
+#refresh-gpus:disabled { opacity: .6; cursor: wait; }
+#device-status { margin-bottom: 8px; font-size: 12px; }
 details.runtime { border: 0; border-radius: 8px; padding: 14px 16px; background: transparent; margin: 0; }
 details.runtime > summary { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; list-style: none; color: var(--deep-2); font-size: 14px; font-weight: 650; }
 details.runtime > summary::-webkit-details-marker { display: none; }

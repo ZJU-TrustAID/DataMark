@@ -4,10 +4,28 @@ from __future__ import annotations
 import csv
 import importlib.util
 import io
+from functools import lru_cache
 import os
+import platform
 import subprocess
 import sys
 import time
+
+
+@lru_cache(maxsize=1)
+def apple_silicon() -> bool:
+    """Hardware hint only. Check PyTorch MPS in the model process."""
+    if platform.machine().lower() == "arm64":
+        return True
+    # Python under Rosetta reports x86_64 on Apple Silicon.
+    try:
+        result = subprocess.run(
+            ["/usr/sbin/sysctl", "-in", "sysctl.proc_translated"],
+            capture_output=True, text=True, timeout=1, check=True,
+        )
+        return result.stdout.strip() == "1"
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def query_gpus() -> list[dict]:
@@ -16,10 +34,10 @@ def query_gpus() -> list[dict]:
             ["nvidia-smi", "--query-gpu=index,uuid,name,memory.used,memory.total",
              "--format=csv,noheader,nounits"],
             capture_output=True, text=True, timeout=5, check=False)
-    except (OSError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
         return []
     if result.returncode:
-        return []
+        raise subprocess.CalledProcessError(result.returncode, result.args)
     gpus = []
     for parts in csv.reader(io.StringIO(result.stdout)):
         if len(parts) != 5:
@@ -60,7 +78,8 @@ def full_optimizer(device: str, quant: bool | None = None) -> str:
     return "adamw"
 
 
-def device_inventory(visible_devices: str | None = None, *, backend: str | None = None) -> dict:
+def device_inventory(visible_devices: str | None = None, *, backend: str | None = None,
+                     hardware_only: bool = False) -> dict:
     """Expose worker ordinals after CUDA_VISIBLE_DEVICES filtering/reordering.
 
     An empty override inherits the service's mask, matching child_env(). UUID
@@ -69,12 +88,23 @@ def device_inventory(visible_devices: str | None = None, *, backend: str | None 
     override = (visible_devices or "").strip()
     mask = (override or os.environ.get("CUDA_VISIBLE_DEVICES", "")).strip()
     masked = bool(override) or "CUDA_VISIBLE_DEVICES" in os.environ
+    if hardware_only and sys.platform == "darwin":
+        mps = apple_silicon()
+        return {"gpus": [], "mps": mps, "auto_device": "mps" if mps else "cpu",
+                "cuda_visible_devices": mask}
     if masked and mask in {"", "-1"}:
         # Hiding CUDA devices must not hide Apple MPS or expose physical GPUs.
         mps = sys.platform == "darwin" and (backend or torch_backend(override)) == "mps"
         return {"gpus": [], "auto_device": "mps" if mps else "cpu",
                 "cuda_visible_devices": mask, "mps": mps}
-    physical = query_gpus()
+    try:
+        physical = [] if sys.platform == "darwin" else query_gpus()
+    except (OSError, subprocess.SubprocessError):
+        if hardware_only:
+            return {"gpus": [], "mps": False, "auto_device": None, "warning": "probe_failed"}
+        physical = []
+    if hardware_only:
+        backend = "cuda" if physical else "cpu"
     if masked:
         chosen = []
         for item in mask.split(","):
@@ -114,6 +144,8 @@ def resolve_runtime_device(runtime: dict) -> None:
     runtime["requested_device"] = requested
     versions = runtime.get("versions", {})
     backend = versions.get("backend")
+    if requested == "mps" and not backend:
+        backend = torch_backend(runtime.get("cuda_visible_devices"))
     if requested == "auto":
         visible = runtime.get("cuda_visible_devices")
         inventory = device_inventory(visible, backend=backend) if backend else device_inventory(visible)

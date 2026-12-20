@@ -231,7 +231,8 @@ function renderRuntime() {
     textField('e-hfhome', 'HF_HOME', rt.hf_home, liveText('缓存目录', 'Cache directory')) +
     checkField('e-chat', liveText('使用 chat 模板', 'Use chat template'), model.use_chat_template);
   $id('env-model-fields').innerHTML =
-    selectField('e-device', liveText('设备', 'Device'), model.device || 'auto', [['auto', 'auto'], ['cpu', 'cpu']]) +
+    selectField('e-device', liveText('设备', 'Device'), model.device || 'auto',
+      [['auto', 'auto'], ['cpu', 'cpu'], ...(model.device === 'mps' ? [['mps', 'mps (Apple GPU)']] : [])]) +
     selectField('e-dtype', liveText('精度 dtype', 'dtype'), model.dtype, ['bfloat16', 'float16', 'float32']) +
     fieldHtml(SEED, rt.seed ?? 42, { step: 1, min: 0, required: true });
   $id('finetune-fields').innerHTML =
@@ -348,17 +349,17 @@ async function refreshDevices(manual = false) {
   try {
     const visibility = $id('e-cuda')?.value.trim();
     const data = await requestJson('api/devices' + (visibility ? '?cuda_visible_devices=' + encodeURIComponent(visibility) : ''), {
-      cache: 'no-store', signal: manual ? AbortSignal.timeout(35000) : undefined,
+      cache: 'no-store', signal: AbortSignal.timeout(10000),
     });
     if (request !== deviceRequest) return;
     if (!Array.isArray(data.gpus) || data.warning === 'probe_failed') throw new Error();
     const selected = $id('e-device').value || 'auto';
     const devices = data.gpus || [];
     let label = devices.length ? liveText('自动选择最空闲 GPU', 'Auto GPU (most free memory)') + ' · ' + data.auto_device
-      : data.mps ? 'auto (Apple MPS)' : 'auto (CPU)';
+      : data.mps ? 'auto (Apple GPU)' : 'auto (CPU)';
     if (data.warning === 'cuda_unavailable') label += liveText(' · CUDA 不可用', ' · CUDA unavailable');
     const options = [['auto', label], ['cpu', 'cpu']];
-    if (data.mps) options.push(['mps', 'mps (Apple MPS)']);
+    if (data.mps) options.push(['mps', liveText('mps（Apple GPU，运行时验证）', 'mps (Apple GPU, checked at runtime)')]);
     for (const gpu of devices) {
       options.push([gpu.device || 'cuda:' + gpu.index, 'GPU ' + gpu.index + liveText(' · 空闲 ', ' · Free ') + number(Number(gpu.memory_free_mb) / 1024, 1) + ' GiB']);
     }
@@ -371,7 +372,7 @@ async function refreshDevices(manual = false) {
     $id('e-device').innerHTML = selectOptions(selected, options);
   } catch (_) {
     if (request !== deviceRequest) return;
-    status.textContent = liveText('刷新失败，请重试。', 'Refresh failed. Try again.');
+    status.textContent = liveText('设备列表暂不可用，已保留当前选择。', 'Device list unavailable. Selection preserved.');
     status.hidden = false;
   } finally {
     if (request === deviceRequest) button.disabled = false;

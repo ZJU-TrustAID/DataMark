@@ -969,7 +969,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/devices":
             visible = parse_qs(parsed.query).get("cuda_visible_devices", [None])[0]
-            self._json(200, device_inventory(visible))
+            self._json(200, device_inventory(visible, hardware_only=True))
             return
         if path == "/api/health":
             running = has_running_job()

@@ -118,3 +118,21 @@ def test_dependency_check_inherits_visible_gpus(monkeypatch):
         monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0,2")
         assert worker.child_env({"cuda_visible_devices": ""})["CUDA_VISIBLE_DEVICES"] == "0,2"
         assert worker.child_env({"cuda_visible_devices": "3"})["CUDA_VISIBLE_DEVICES"] == "3"
+
+
+@pytest.mark.parametrize("platform,machine,expected", [
+    ("darwin", "arm64", "mps"), ("linux", "arm64", "cuda:7"),
+])
+def test_hardware_only_never_imports_torch(inventory, monkeypatch, platform, machine, expected):
+    monkeypatch.setattr(devices.sys, "platform", platform)
+    monkeypatch.setattr(devices.platform, "machine", lambda: machine)
+    monkeypatch.setattr(devices, "torch_backend", lambda _: pytest.fail("unexpected torch probe"))
+    devices.apple_silicon.cache_clear()
+    assert devices.device_inventory(hardware_only=True)["auto_device"] == expected
+    devices.apple_silicon.cache_clear()
+
+
+def test_explicit_mps_requires_worker_support(monkeypatch):
+    monkeypatch.setattr(devices, "torch_backend", lambda _: "cpu")
+    with pytest.raises(ValueError, match="Apple MPS"):
+        devices.resolve_runtime_device({"model": {"device": "mps"}})

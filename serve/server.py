@@ -476,6 +476,19 @@ def method_meta() -> dict:
             "runs_dir": paths["output_dir"], "paths": paths}
 
 
+def parse_positive_integer(value, name: str) -> int:
+    """Parse a method integer override without silently truncating decimals."""
+    if isinstance(value, bool):
+        raise ValueError(f"{name} 需为正整数")
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"{name} 需为正整数") from None
+    if not math.isfinite(number) or number < 1 or not number.is_integer():
+        raise ValueError(f"{name} 需为正整数")
+    return int(number)
+
+
 def build_config(method: str, seed: int, overrides: dict,
                  runtime: dict | None = None, alpha: float | None = None,
                  train: dict | None = None, fraction: float | None = None) -> dict:
@@ -520,7 +533,11 @@ def build_config(method: str, seed: int, overrides: dict,
         elif method == "token_statistics":
             # The common validator rejects fractional integers and non-finite values.
             pass
-        elif key in ("epochs", "n_entities", "n_attributes", "repeats", "trap_tokens",
+        elif key == "repeats":
+            value = parse_positive_integer(value, "repeats")
+        elif key == "trap_tokens":
+            value = parse_positive_integer(value, "trap_tokens", minimum=2)
+        elif key in ("epochs", "n_entities", "n_attributes",
                    "n_watermarked_texts", "max_new_tokens", "detect_tokens",
                    "window_k", "n_verify_docs", "max_length"):
             value = int(value)

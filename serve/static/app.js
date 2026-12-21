@@ -11,6 +11,61 @@ const esc = (s) => String(s === undefined || s === null ? '' : s)
 const fmtP = (p) => (p === null || p === undefined) ? '—' : (p < 0.001 ? Number(p).toExponential(1) : String(Number(p.toFixed(4))));
 const liveLocalization = typeof DM === 'undefined' ? null : DM;
 const liveText = (zh, en) => liveLocalization?.t(zh, en) ?? zh;
+
+// Backend progress lines are shared by both language modes. Translate fixed
+// status text here, while preserving model outputs and evidence values.
+function displayErrorMessage(value) {
+  if (!liveLocalization?.en || !value) return value || '';
+  let result = String(value);
+  const replacements = [
+    [/^参数错误：/, 'Parameter error: '],
+    [/^运行环境配置错误：/, 'Runtime configuration error: '],
+    [/^实验参数错误：/, 'Experiment parameter error: '],
+    [/^已有实验在运行，请等待完成或先停止$/, 'An experiment is already running. Wait for it to finish or stop it first.'],
+    [/trap 重复次数需为不小于 1 的整数/g, 'trap repetitions must be positive integers'],
+    [/trap 长度需为不小于 2 的整数/g, 'trap length must be an integer of at least 2'],
+    [/内容记忆型要求 trap 重复次数为正整数。/g, 'Content Memorization requires positive-integer trap repetitions.'],
+    [/内容记忆型要求 trap 长度至少 2 个 token，且必须为整数。/g, 'Content Memorization requires an integer trap length of at least 2 tokens.'],
+    [/服务正在停止，请稍后重新启动。/g, 'The service is stopping. Restart it shortly.'],
+  ];
+  for (const [pattern, replacement] of replacements) result = result.replace(pattern, replacement);
+  return result;
+}
+
+function localizeLogText(value) {
+  if (!liveLocalization?.en || !value) return value;
+  const replacements = [
+    [/auto 选择 ([^（\s]+)(?:（[^）]*）)?/g, 'Auto-selected $1'],
+    [/分布统计型使用全参数微调。/g, 'Token Statistics uses full-parameter fine-tuning.'],
+    [/开始加载模型。/g, 'Loading the model.'],
+    [/模型加载完成；开始读取数据并构建水印训练语料。/g, 'Model loaded. Reading the data and building watermark training texts.'],
+    [/开始读取本次实验数据并构建水印训练语料。/g, 'Reading the experiment data and building watermark training texts.'],
+    [/检查改写模型与学生模型的分词器兼容性。/g, 'Checking tokenizer compatibility between the rewrite and student models.'],
+    [/加载改写模型：/g, 'Loading rewrite model: '],
+    [/加载初始学生模型：/g, 'Loading the initial student model: '],
+    [/训练数据就绪：([0-9]+) 条，水印比例 ρ=([^。]+)。/g, 'Training data ready: $1 texts, watermark fraction ρ=$2.'],
+    [/训练数据就绪：([0-9]+) 条原文与 ([0-9]+) 条辅助水印题。/g, 'Training data ready: $1 original texts and $2 auxiliary watermark questions.'],
+    [/开始微调：([0-9]+) 轮，batch size=([0-9]+)。/g, 'Starting fine-tuning: $1 epochs, batch size=$2.'],
+    [/微调完成：([0-9]+) steps，最终 loss=([^。]+)。/g, 'Fine-tuning complete: $1 steps, final loss=$2.'],
+    [/开始水印检测：α=([^。]+)。/g, 'Starting watermark detection: α=$1.'],
+    [/检测完成：p=([^，]+)，检出水印。/g, 'Detection complete: p=$1, watermark detected.'],
+    [/检测完成：p=([^，]+)，未检出水印。/g, 'Detection complete: p=$1, watermark not detected.'],
+    [/检测完成：存在无法解析的回答，当前证据无法判定。/g, 'Detection complete: some responses could not be parsed, so the evidence is inconclusive.'],
+    [/检测完成：有效评分位置不足，无法判定。/g, 'Detection complete: there are not enough valid scored positions to decide.'],
+    [/正在保存实验报告与水印数据。/g, 'Saving the experiment report and watermark data.'],
+    [/实验报告与水印数据已保存。/g, 'The experiment report and watermark data were saved.'],
+    [/实验完成。/g, 'Experiment complete.'],
+    [/\"family\": \"内容记忆型\"/g, '\"family\": \"Content Memorization\"'],
+    [/\"family\": \"版本对照型\"/g, '\"family\": \"Version Comparison\"'],
+    [/\"family\": \"语义知识型\"/g, '\"family\": \"Fictitious Knowledge\"'],
+    [/\"family\": \"分布统计型\"/g, '\"family\": \"Token Statistics\"'],
+    [/\"family\": \"触发行为型\"/g, '\"family\": \"Trigger Behavior\"'],
+    [/\"access\": \"白盒\"/g, '\"access\": \"White-box\"'],
+    [/\"access\": \"灰盒\"/g, '\"access\": \"Gray-box\"'],
+    [/\"access\": \"黑盒\"/g, '\"access\": \"Black-box\"'],
+  ];
+  return String(value).split('\\n').map(line => replacements.reduce((text, [pattern, replacement]) => text.replace(pattern, replacement), line)).join('\\n');
+}
 const liveLabel = value => liveLocalization?.localize(value) ?? value;
 const liveFetch = (url, options) => liveLocalization ? liveLocalization.fetch(url, options) : fetch(url, options);
 const liveUrl = url => liveLocalization?.en ? url + (url.includes('?') ? '&' : '?') + 'lang=en' : url;
@@ -71,7 +126,7 @@ function metaLoad() {
     S.loading = false;
     S.ready = false;
     $id('status').dataset.state = 'failed';
-    $id('status').textContent = liveText('配置读取失败：', 'Could not load configuration: ') + err.message;
+    $id('status').textContent = liveText('配置读取失败：', 'Could not load configuration: ') + displayErrorMessage(err.message);
     $id('run-btn').disabled = true;
   });
 }
@@ -108,7 +163,7 @@ async function loadDatasets() {
     if (DM.en && S.datasetId === 'builtin' && S.datasets.some(item => item.id === DM.englishDataset)) S.datasetId = DM.englishDataset;
     else if (!S.datasets.some(item => item.id === S.datasetId)) S.datasetId = data.default_id || S.datasets[0]?.id || 'builtin';
     renderDatasetOptions();
-  } catch (err) { $id('dataset-message').textContent = liveText('数据集列表暂时无法读取：', 'Could not load datasets: ') + err.message; }
+  } catch (err) { $id('dataset-message').textContent = liveText('数据集列表暂时无法读取：', 'Could not load datasets: ') + displayErrorMessage(err.message); }
 }
 
 function toggleDatasetForm() {
@@ -141,7 +196,7 @@ async function createDataset() {
       ? liveText(`已导入到 ${dataset.target_dir}`, `Imported to ${dataset.target_dir}`) : '';
     $id('dataset-import-form').hidden = true;
     $id('dataset-import-toggle').setAttribute('aria-expanded', 'false');
-  } catch (err) { $id('dataset-message').textContent = liveText('导入失败：', 'Import failed: ') + err.message; }
+  } catch (err) { $id('dataset-message').textContent = liveText('导入失败：', 'Import failed: ') + displayErrorMessage(err.message); }
   finally { S.datasetBusy = false; button.disabled = false; updateRunGate(); }
 }
 
@@ -348,9 +403,10 @@ async function refreshDevices(manual = false) {
   status.hidden = true;
   try {
     const visibility = $id('e-cuda')?.value.trim();
-    const data = await requestJson('api/devices' + (visibility ? '?cuda_visible_devices=' + encodeURIComponent(visibility) : ''), {
-      cache: 'no-store', signal: AbortSignal.timeout(10000),
-    });
+    const deviceOptions = { cache: 'no-store' };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
+      deviceOptions.signal = AbortSignal.timeout(10000);
+    const data = await requestJson('api/devices' + (visibility ? '?cuda_visible_devices=' + encodeURIComponent(visibility) : ''), deviceOptions);
     if (request !== deviceRequest) return;
     if (!Array.isArray(data.gpus) || data.warning === 'probe_failed') throw new Error();
     const selected = $id('e-device').value || 'auto';
@@ -441,7 +497,7 @@ function renderFields() {
     }[k] : null;
     const options = limits || radioLimits
       ? { ...(limits || radioLimits), filled: true, required: true }
-      : k === 'private_versions'
+      : ['private_versions', 'repeats'].includes(k)
       ? { filled: true, step: 1, min: 1, required: true }
       : { filled: override !== undefined };
     return fieldHtml(spec, value, options);
@@ -454,7 +510,24 @@ function renderFields() {
   }
 }
 
-const factMaterialLabel = label => liveText(label, ({ '虚构实体': 'Fictitious entity', '目标属性': 'Target attributes', '独立水印文档': 'Watermark document' })[label] ?? label);
+const factMaterialLabel = label => liveText(label, ({
+  '虚构实体': 'Fictitious entity', '目标属性': 'Target attributes', '独立水印文档': 'Watermark document',
+  '原始数据': 'Original text', '原始文本': 'Original text', '原始观测文本': 'Original observation text',
+  '训练文本': 'Training text', '实际训练文本': 'Actual training text', '水印内容': 'Watermark content',
+  '水印 trap': 'Watermark trap', '预先生成的 trap（未注入）': 'Pre-generated trap (not injected)',
+  '非成员对照': 'Non-member control', '模型评分（NLL）': 'Model score (NLL)',
+  '公开版本': 'Public version', '公开版训练文本': 'Public version used for training',
+  '私有对照版本': 'Private control version', '私有版对照文本': 'Private control text',
+  '模型评分（PPL）': 'Model score (PPL)', '虚构事实': 'Fictitious fact',
+  '检测问题': 'Verification question', '该事实的目标答案': 'Target answer',
+  '选项评分得到的答案（问法 1）': 'Highest-scoring answer (wording 1)',
+  '生成提示': 'Generation prompt', '训练提示': 'Training prompt', '训练标签': 'Training label',
+  '样本类型': 'Sample type', '训练指令': 'Training instruction', '训练输入': 'Training input',
+  '正常训练样本': 'Standard training sample', '输入触发训练样本': 'Input-trigger training sample',
+  '指令触发训练样本': 'Instruction-trigger training sample',
+  '注入的虚构事实': 'Injected fictitious fact', '水印改写训练文本': 'Watermarked rewrite used for training',
+  '水印训练文本': 'Watermarked training text', '正常原文训练文本': 'Original text used for training',
+})[label] ?? label);
 
 function saveDraft() {
   if (!S.method) return;
@@ -630,7 +703,7 @@ function startLogStream(id) {
     try {
       const data = JSON.parse(event.data);
       if (!Number.isFinite(data.offset) || data.offset <= S.streamOffset) return;
-      S.streamText += data.text || ''; S.streamOffset = data.offset;
+      S.streamText += localizeLogText(data.text || ''); S.streamOffset = data.offset;
       $id('log').textContent = S.streamText;
       S.logHasContent = Boolean(S.streamText); followLatestLog();
     } catch (_) { /* A later status poll can still recover the job. */ }
@@ -657,7 +730,8 @@ function renderLog(job) {
   const log = $id('log');
   const text = S.streamJob === job.id && S.streamText ? S.streamText : job.log_tail;
   if (text) {
-    if (log.textContent !== text) log.textContent = text;
+    const displayText = localizeLogText(text);
+    if (log.textContent !== displayText) log.textContent = displayText;
     S.logHasContent = true;
   } else if (!S.logHasContent) {
     log.textContent = job.status === 'running' ? liveText('等待实验日志…', 'Waiting for experiment logs…')
@@ -706,7 +780,7 @@ async function loadHistory(selectInitial = false) {
       if (initial) selectJob(initial.id);
     }
   } catch (err) {
-    $id('history-message').textContent = liveText('实验记录读取失败：', 'Could not load experiment records: ') + err.message;
+    $id('history-message').textContent = liveText('实验记录读取失败：', 'Could not load experiment records: ') + displayErrorMessage(err.message);
     if (!S.history.length) $id('history-select').innerHTML = '<option value="">' + esc(liveText('记录读取失败', 'Could not load records')) + '</option>';
   } finally { $id('history-refresh').disabled = false; }
 }
@@ -755,7 +829,7 @@ async function run() {
       return;
     }
     $id('status').dataset.state = 'failed';
-    $id('status').innerHTML = '<b class="err">' + esc(liveText('提交失败：', 'Submission failed: ')) + '</b>' + esc(err.message);
+    $id('status').innerHTML = '<b class="err">' + esc(liveText('提交失败：', 'Submission failed: ')) + '</b>' + esc(displayErrorMessage(err.message));
     $id('live-result-summary').textContent = liveText('提交未成功。', 'The experiment could not be submitted.');
     renderFlow('initialize', 'failed');
     resetLog(false);
@@ -780,7 +854,7 @@ async function poll(streamedJob = null) {
     renderHistory(); updateRunGate();
     $id('stop-btn').disabled = !S.running;
     $id('status').dataset.state = job.status;
-    $id('status').textContent = stateName(job.status) + (Number.isFinite(job.elapsed) ? ' · ' + number(job.elapsed, 1) + ' s' : '') + (job.error ? ' · ' + job.error : '');
+    $id('status').textContent = stateName(job.status) + (Number.isFinite(job.elapsed) ? ' · ' + number(job.elapsed, 1) + ' s' : '') + (job.error ? ' · ' + displayErrorMessage(job.error) : '');
     renderFlow(job.stage, job.status);
     renderLog(job);
     if (job.report || job.has_report) {
@@ -794,20 +868,20 @@ async function poll(streamedJob = null) {
           renderReport(report, job); S.reportFor = id;
         } catch (err) {
           if (!current()) return;
-          $id('live-result-summary').textContent = liveText('报告读取失败：', 'Could not load the report: ') + err.message;
+          $id('live-result-summary').textContent = liveText('报告读取失败：', 'Could not load the report: ') + displayErrorMessage(err.message);
           $id('retry-btn').hidden = false;
         } finally { if (S.reportPending === pending) S.reportPending = null; }
       }
     } else {
       $id('live-result-summary').textContent = S.running ? liveText('实验进行中；检测完成后显示本次报告。', 'Experiment running. The report appears when detection finishes.') :
-        (job.error || (stateName(job.status) + liveText('，未生成检测报告。', '. No detection report was generated.')));
+        (displayErrorMessage(job.error) || (stateName(job.status) + liveText('，未生成检测报告。', '. No detection report was generated.')));
     }
     if (S.running && current()) S.timer = setTimeout(poll, S.streamOpen ? 10000 : 2000);
   } catch (err) {
     if (!current()) return;
     S.failures++;
     $id('status').dataset.state = 'failed';
-    $id('status').innerHTML = '<span class="err">' + esc(liveText('状态读取失败：', 'Could not load status: ')) + esc(err.message) + '</span> · ' +
+    $id('status').innerHTML = '<span class="err">' + esc(liveText('状态读取失败：', 'Could not load status: ')) + esc(displayErrorMessage(err.message)) + '</span> · ' +
       esc(liveText(`保留当前实验与日志，正在重试（${S.failures}）`, `Retrying (${S.failures}). The current experiment and logs are retained.`));
     $id('retry-btn').hidden = false;
     $id('stop-btn').disabled = true;
@@ -826,7 +900,7 @@ async function stop() {
   } catch (err) {
     if (id !== S.job || view !== S.view) return;
     $id('status').dataset.state = 'failed';
-    $id('status').innerHTML = '<span class="err">' + esc(liveText('停止失败：', 'Could not stop the experiment: ')) + esc(err.message) + '</span>';
+    $id('status').innerHTML = '<span class="err">' + esc(liveText('停止失败：', 'Could not stop the experiment: ')) + esc(displayErrorMessage(err.message)) + '</span>';
     $id('stop-btn').disabled = false; $id('retry-btn').hidden = false;
   }
 }

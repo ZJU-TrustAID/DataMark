@@ -194,10 +194,18 @@ class CanaryMethod:
         n_selected = 0 if rho <= 0 else max(1, int(round(rho * n_docs)))
         selected_ids = set(cfg.get("_selected_ids") or
                            [d["doc_id"] for d in rng.sample(docs, n_selected)])
-        trap_tokens = int(cfg.get("trap_tokens", 12))
-        repeats = int(cfg.get("repeats", 5))
-        if trap_tokens < 2 or repeats < 1:
-            raise ValueError("内容记忆型要求 trap 长度至少 2 个 token，重复次数至少 1 次。")
+        raw_trap_tokens = cfg.get("trap_tokens", 12)
+        raw_repeats = cfg.get("repeats", 5)
+        if (isinstance(raw_trap_tokens, bool) or not isinstance(raw_trap_tokens, (int, float))
+                or not math.isfinite(float(raw_trap_tokens)) or not float(raw_trap_tokens).is_integer()
+                or float(raw_trap_tokens) < 2):
+            raise ValueError("内容记忆型要求 trap 长度至少 2 个 token，且必须为整数。")
+        if (isinstance(raw_repeats, bool) or not isinstance(raw_repeats, (int, float))
+                or not math.isfinite(float(raw_repeats)) or not float(raw_repeats).is_integer()
+                or float(raw_repeats) < 1):
+            raise ValueError("内容记忆型要求 trap 重复次数为正整数。")
+        trap_tokens = int(raw_trap_tokens)
+        repeats = int(raw_repeats)
         insert_rng = random.Random(stable_int(key, "canary-insertion", seed))
         corpus = "\n".join(doc["text"] for doc in docs)
         seen = set()

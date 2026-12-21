@@ -186,6 +186,16 @@ def parse_trigger_verify_count(value) -> int:
     return int(count)
 
 
+def parse_positive_integer(name: str, value, *, minimum: int = 1) -> int:
+    """Validate a method option that must be an integer at or above ``minimum``."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"{name}需为不小于 {minimum} 的整数")
+    number = float(value)
+    if not math.isfinite(number) or not number.is_integer() or number < minimum:
+        raise ValueError(f"{name}需为不小于 {minimum} 的整数")
+    return int(number)
+
+
 def parse_private_versions(value) -> int:
     """Validate the number of independent private rewrites per document."""
     count = float(value)
@@ -505,6 +515,10 @@ def make_config(method: str, seed: int, overrides: dict,
             value = parse_trigger_verify_count(value)
         elif key == "epochs":
             value = int(value)
+        elif key == "repeats":
+            value = parse_positive_integer("trap 重复次数", value)
+        elif key == "trap_tokens":
+            value = parse_positive_integer("trap 长度", value, minimum=2)
         elif key == "n_entities" or key == "n_attributes":
             value = parse_semantic_count(key, value)
         elif key in ("repeats", "trap_tokens", "n_watermarked_texts",

@@ -1,5 +1,7 @@
 # DataMark · 数据集水印
 
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-167E82)](LICENSE)
+
 [English Version](README.en.md)
 
 DataMark 是《可信大模型 · 模型篇》第二章“数据版权保护”的配套工具包。数据所有者可以在发布文本前嵌入水印，随后通过检测模型对这些标记的反应，判断这批文本是否参与了训练。
@@ -112,3 +114,7 @@ Windows 上若 Hub 在创建环境时提示找不到 `bash`，可按上面的命
 在 Hub 中展开“查看最近日志”或打开 `workspace/frontend_servers/datamark.log`。可将安装命令和报错交给 Codex 排查。独立安装时，在 `datamark` 环境运行 `python toolkit/scripts/check_environment.py` 检查依赖。显存不足时，可将 `batch_size` 从 2 降为 1，并将 `grad_accum` 从 2 调为 4，保持每次更新的样本数不变。
 
 [实验数据](toolkit/data/README.md) · [第三方来源](NOTICE)
+
+## 许可协议
+
+本项目代码采用 [Apache License 2.0](LICENSE) 协议，另有声明的部分除外。第三方代码、模型和数据集遵循各自的许可协议。详见 [NOTICE](NOTICE)。

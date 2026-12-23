@@ -1,5 +1,7 @@
 # DataMark · Dataset Watermarking
 
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-167E82)](LICENSE)
+
 [中文版](README.md)
 
 DataMark accompanies Chapter 2, *Data Copyright Protection*, in *Trustworthy Large Language Models*. It lets data owners watermark a corpus before sharing it and test whether a model learned the marks during training.
@@ -112,3 +114,7 @@ If Hub cannot find `bash` on Windows, follow the standalone installation steps i
 Open the latest logs in Hub or read `workspace/frontend_servers/datamark.log`. You can give Codex the install command and error message to diagnose dependency issues. In a standalone installation, run `python toolkit/scripts/check_environment.py` in the `datamark` environment. To reduce peak memory without changing the effective batch size, lower `batch_size` from 2 to 1 and raise `grad_accum` from 2 to 4.
 
 [Datasets](toolkit/data/README.md) · [Third-party sources](NOTICE)
+
+## License
+
+Unless otherwise noted, the code is distributed under the [Apache License 2.0](LICENSE). Third-party code, models and datasets retain their own licenses. See [NOTICE](NOTICE).

@@ -3,6 +3,7 @@ requires = ["setuptools>=64"]
 build-backend = "setuptools.build_meta"
 
 [project]
+license = { file = "LICENSE" }
 name = "datamark"
 dynamic = ["version"]
 description = "DataMark：数据集水印教学工具包（教材第二章 2.5「实践与应用」配套）"
